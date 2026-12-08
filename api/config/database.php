@@ -9,24 +9,24 @@ $env = static function (string $key, string $default = ''): string {
     return ($val !== false && $val !== null && $val !== '') ? (string)$val : $default;
 };
 
-$mysqlUrl = $env('MYSQL_URL');
-if ($mysqlUrl !== '' && ($parts = parse_url($mysqlUrl)) !== false) {
-    $host = $parts['host'] ?? 'mysql.railway.internal';
-    $port = (string)($parts['port'] ?? '3306');
+$dbUrl = $env('DATABASE_URL');
+if ($dbUrl !== '' && ($parts = parse_url($dbUrl)) !== false) {
+    $host = $parts['host'] ?? 'postgres.railway.internal';
+    $port = (string)($parts['port'] ?? '5432');
     $db   = ltrim($parts['path'] ?? '/railway', '/');
-    $user = $parts['user'] ?? 'root';
-    $pass = $parts['pass'] ?? 'OeUqLofktRjWjfGQhpUDDZeIobdnijmA';
+    $user = $parts['user'] ?? 'postgres';
+    $pass = $parts['pass'] ?? '';
 } else {
-    $host = $env('MYSQLHOST', '127.0.0.1');
-    $port = $env('MYSQLPORT', '3306');
-    $db   = $env('MYSQLDATABASE', $env('MYSQL_DATABASE', 'testdb'));
-    $user = $env('MYSQLUSER', 'root');
-    $pass = $env('MYSQLPASSWORD', $env('MYSQL_ROOT_PASSWORD', ''));
+    $host = $env('PGHOST', '127.0.0.1');
+    $port = $env('PGPORT', '5432');
+    $db   = $env('PGDATABASE', 'testdb');
+    $user = $env('PGUSER', 'postgres');
+    $pass = $env('PGPASSWORD', '');
 }
 
 try {
     $pdo = new PDO(
-        "mysql:host=$host;port=$port;dbname=$db;charset=utf8mb4",
+        "pgsql:host=$host;port=$port;dbname=$db",
         $user,
         $pass,
         [
@@ -37,7 +37,7 @@ try {
     );
 } catch (PDOException $e) {
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Koneksi database gagal']);
+    echo json_encode(['success' => false, 'message' => 'Koneksi Postgres gagal: ' . $e->getMessage()]);
     exit;
 }
 
