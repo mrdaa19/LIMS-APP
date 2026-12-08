@@ -15,7 +15,7 @@ if ($dbUrl !== '' && ($parts = parse_url($dbUrl)) !== false) {
     $port = (string)($parts['port'] ?? '5432');
     $db   = ltrim($parts['path'] ?? '/railway', '/');
     $user = $parts['user'] ?? 'postgres';
-    $pass = $parts['pass'] ?? '';
+    $pass = $parts['pass'] ?? 'xysdulovhSeIpldKTQlyaQTQINPYjoFH';
 } else {
     $host = $env('PGHOST', '127.0.0.1');
     $port = $env('PGPORT', '5432');
