@@ -11,40 +11,32 @@ if ($method === 'GET') {
     requireAuth();
 
     if ($type === 'tree') {
-        $pakets = $pdo->query("SELECT * FROM paket WHERE paketStatus = 1 ORDER BY paketId ASC")->fetchAll();
-        $kats = $pdo->query("SELECT * FROM kategori_parameter WHERE katParamStatus = 1 ORDER BY katParamUrutan ASC, katParamId ASC")->fetchAll();
-        $params = $pdo->query("SELECT * FROM parameter_uji WHERE paramStatus = 1 ORDER BY paramUrutan ASC, paramId ASC")->fetchAll();
+        $pakets = $pdo->query('SELECT * FROM "paket" WHERE "paketStatus" = 1 ORDER BY "paketId" ASC')->fetchAll();
+        $kats = $pdo->query('SELECT * FROM "kategori_parameter" WHERE "katParamStatus" = 1 ORDER BY "katParamUrutan" ASC, "katParamId" ASC')->fetchAll();
+        $params = $pdo->query('SELECT * FROM "parameter_uji" WHERE "paramStatus" = 1 ORDER BY "paramUrutan" ASC, "paramId" ASC')->fetchAll();
 
         $paramByKat = [];
-        foreach ($params as $p) {
-            $paramByKat[$p['paramKatParamId']][] = $p;
-        }
+        foreach ($params as $p) $paramByKat[$p['paramKatParamId']][] = $p;
         $katByPaket = [];
         foreach ($kats as $k) {
             $k['parameters'] = $paramByKat[$k['katParamId']] ?? [];
             $katByPaket[$k['katParamPaketId']][] = $k;
         }
-        foreach ($pakets as &$pkt) {
-            $pkt['categories'] = $katByPaket[$pkt['paketId']] ?? [];
-        }
+        foreach ($pakets as &$pkt) $pkt['categories'] = $katByPaket[$pkt['paketId']] ?? [];
         jsonResponse(true, $pakets);
     }
 
-    if ($type === 'paket') {
-        jsonResponse(true, $pdo->query("SELECT * FROM paket ORDER BY paketId ASC")->fetchAll());
-    }
-
+    if ($type === 'paket') jsonResponse(true, $pdo->query('SELECT * FROM "paket" ORDER BY "paketId" ASC')->fetchAll());
     if ($type === 'kategori') {
         $paketId = (int)($_GET['paketId'] ?? 0);
-        $sql = "SELECT * FROM kategori_parameter" . ($paketId ? " WHERE katParamPaketId = ?" : "") . " ORDER BY katParamUrutan ASC";
+        $sql = 'SELECT * FROM "kategori_parameter"' . ($paketId ? ' WHERE "katParamPaketId" = ?' : '') . ' ORDER BY "katParamUrutan" ASC';
         $stmt = $pdo->prepare($sql);
         $stmt->execute($paketId ? [$paketId] : []);
         jsonResponse(true, $stmt->fetchAll());
     }
-
     if ($type === 'parameter') {
         $katId = (int)($_GET['katParamId'] ?? 0);
-        $sql = "SELECT * FROM parameter_uji" . ($katId ? " WHERE paramKatParamId = ?" : "") . " ORDER BY paramUrutan ASC";
+        $sql = 'SELECT * FROM "parameter_uji"' . ($katId ? ' WHERE "paramKatParamId" = ?' : '') . ' ORDER BY "paramUrutan" ASC';
         $stmt = $pdo->prepare($sql);
         $stmt->execute($katId ? [$katId] : []);
         jsonResponse(true, $stmt->fetchAll());
@@ -56,50 +48,50 @@ requireModul('master-parameter');
 try {
     if ($type === 'paket') {
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO paket (paketNama, paketIcon, paketWarna, paketStatus) VALUES (?, ?, ?, ?)");
+            $stmt = $pdo->prepare('INSERT INTO "paket" ("paketNama", "paketIcon", "paketWarna", "paketStatus") VALUES (?, ?, ?, ?) RETURNING "paketId"');
             $stmt->execute([trim($input['paketNama']), $input['paketIcon'] ?? 'ti ti-flask', $input['paketWarna'] ?? 'primary', (int)($input['paketStatus'] ?? 1)]);
-            jsonResponse(true, ['paketId' => $pdo->lastInsertId()], 'Paket ditambahkan', 201);
+            jsonResponse(true, ['paketId' => $stmt->fetchColumn()], 'Paket ditambahkan', 201);
         }
         if ($method === 'PUT' && $id > 0) {
-            $stmt = $pdo->prepare("UPDATE paket SET paketNama=?, paketIcon=?, paketWarna=?, paketStatus=? WHERE paketId=?");
+            $stmt = $pdo->prepare('UPDATE "paket" SET "paketNama"=?, "paketIcon"=?, "paketWarna"=?, "paketStatus"=? WHERE "paketId"=?');
             $stmt->execute([trim($input['paketNama']), $input['paketIcon'], $input['paketWarna'], (int)$input['paketStatus'], $id]);
             jsonResponse(true, null, 'Paket diperbarui');
         }
         if ($method === 'DELETE' && $id > 0) {
-            $pdo->prepare("DELETE FROM paket WHERE paketId=?")->execute([$id]);
+            $pdo->prepare('DELETE FROM "paket" WHERE "paketId"=?')->execute([$id]);
             jsonResponse(true, null, 'Paket dihapus');
         }
     }
 
     if ($type === 'kategori') {
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO kategori_parameter (katParamPaketId, katParamNama, katParamUrutan, katParamStatus) VALUES (?, ?, ?, ?)");
+            $stmt = $pdo->prepare('INSERT INTO "kategori_parameter" ("katParamPaketId", "katParamNama", "katParamUrutan", "katParamStatus") VALUES (?, ?, ?, ?) RETURNING "katParamId"');
             $stmt->execute([(int)$input['katParamPaketId'], trim($input['katParamNama']), (int)($input['katParamUrutan'] ?? 0), (int)($input['katParamStatus'] ?? 1)]);
-            jsonResponse(true, ['katParamId' => $pdo->lastInsertId()], 'Kategori ditambahkan', 201);
+            jsonResponse(true, ['katParamId' => $stmt->fetchColumn()], 'Kategori ditambahkan', 201);
         }
         if ($method === 'PUT' && $id > 0) {
-            $stmt = $pdo->prepare("UPDATE kategori_parameter SET katParamPaketId=?, katParamNama=?, katParamUrutan=?, katParamStatus=? WHERE katParamId=?");
+            $stmt = $pdo->prepare('UPDATE "kategori_parameter" SET "katParamPaketId"=?, "katParamNama"=?, "katParamUrutan"=?, "katParamStatus"=? WHERE "katParamId"=?');
             $stmt->execute([(int)$input['katParamPaketId'], trim($input['katParamNama']), (int)$input['katParamUrutan'], (int)$input['katParamStatus'], $id]);
             jsonResponse(true, null, 'Kategori diperbarui');
         }
         if ($method === 'DELETE' && $id > 0) {
-            $pdo->prepare("DELETE FROM kategori_parameter WHERE katParamId=?")->execute([$id]);
+            $pdo->prepare('DELETE FROM "kategori_parameter" WHERE "katParamId"=?')->execute([$id]);
             jsonResponse(true, null, 'Kategori dihapus');
         }
     }
 
     if ($type === 'parameter') {
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO parameter_uji (paramKatParamId, paramNama, paramSatuan, paramBakuMutu, paramMetode, paramHarga, paramUrutan, paramStatus) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $pdo->prepare('INSERT INTO "parameter_uji" ("paramKatParamId", "paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga", "paramUrutan", "paramStatus") VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING "paramId"');
             $stmt->execute([
                 (int)$input['paramKatParamId'], trim($input['paramNama']), $input['paramSatuan'] ?? null,
                 $input['paramBakuMutu'] ?? null, $input['paramMetode'] ?? null, (float)($input['paramHarga'] ?? 0),
                 (int)($input['paramUrutan'] ?? 0), (int)($input['paramStatus'] ?? 1)
             ]);
-            jsonResponse(true, ['paramId' => $pdo->lastInsertId()], 'Parameter ditambahkan', 201);
+            jsonResponse(true, ['paramId' => $stmt->fetchColumn()], 'Parameter ditambahkan', 201);
         }
         if ($method === 'PUT' && $id > 0) {
-            $stmt = $pdo->prepare("UPDATE parameter_uji SET paramKatParamId=?, paramNama=?, paramSatuan=?, paramBakuMutu=?, paramMetode=?, paramHarga=?, paramUrutan=?, paramStatus=? WHERE paramId=?");
+            $stmt = $pdo->prepare('UPDATE "parameter_uji" SET "paramKatParamId"=?, "paramNama"=?, "paramSatuan"=?, "paramBakuMutu"=?, "paramMetode"=?, "paramHarga"=?, "paramUrutan"=?, "paramStatus"=? WHERE "paramId"=?');
             $stmt->execute([
                 (int)$input['paramKatParamId'], trim($input['paramNama']), $input['paramSatuan'],
                 $input['paramBakuMutu'], $input['paramMetode'], (float)$input['paramHarga'],
@@ -108,12 +100,12 @@ try {
             jsonResponse(true, null, 'Parameter diperbarui');
         }
         if ($method === 'DELETE' && $id > 0) {
-            $pdo->prepare("DELETE FROM parameter_uji WHERE paramId=?")->execute([$id]);
+            $pdo->prepare('DELETE FROM "parameter_uji" WHERE "paramId"=?')->execute([$id]);
             jsonResponse(true, null, 'Parameter dihapus');
         }
     }
 } catch (PDOException $e) {
-    if ($e->getCode() === '23000') {
+    if (str_starts_with((string)$e->getCode(), '23')) {
         jsonResponse(false, null, 'Data tidak dapat dihapus/disimpan karena terikat transaksi atau duplikat', 409);
     }
     jsonResponse(false, null, 'Kesalahan server database', 500);
