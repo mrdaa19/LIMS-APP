@@ -50,9 +50,9 @@ requireModul('master-parameter');
 try {
     if ($type === 'paket') {
         if ($method === 'POST') {
-            $stmt = $pdo->prepare('INSERT INTO "paket" ("paketNama", "paketIcon", "paketWarna", "paketStatus") VALUES (?, ?, ?, ?) RETURNING "paketId"');
+            $stmt = $pdo->prepare('INSERT INTO "paket" ("paketNama", "paketIcon", "paketWarna", "paketStatus") VALUES (?, ?, ?, ?)');
             $stmt->execute([trim($input['paketNama']), $input['paketIcon'] ?? 'ti ti-flask', $input['paketWarna'] ?? 'primary', (int)($input['paketStatus'] ?? 1)]);
-            jsonResponse(true, ['paketId' => $stmt->fetchColumn()], 'Paket ditambahkan', 201);
+            jsonResponse(true, ['paketId' => (int)$pdo->lastInsertId()], 'Paket ditambahkan', 201);
         }
         if ($method === 'PUT' && $id > 0) {
             $stmt = $pdo->prepare('UPDATE "paket" SET "paketNama"=?, "paketIcon"=?, "paketWarna"=?, "paketStatus"=? WHERE "paketId"=?');
@@ -67,9 +67,9 @@ try {
 
     if ($type === 'kategori') {
         if ($method === 'POST') {
-            $stmt = $pdo->prepare('INSERT INTO "kategori_parameter" ("katParamPaketId", "katParamNama", "katParamUrutan", "katParamStatus") VALUES (?, ?, ?, ?) RETURNING "katParamId"');
+            $stmt = $pdo->prepare('INSERT INTO "kategori_parameter" ("katParamPaketId", "katParamNama", "katParamUrutan", "katParamStatus") VALUES (?, ?, ?, ?)');
             $stmt->execute([(int)$input['katParamPaketId'], trim($input['katParamNama']), (int)($input['katParamUrutan'] ?? 0), (int)($input['katParamStatus'] ?? 1)]);
-            jsonResponse(true, ['katParamId' => $stmt->fetchColumn()], 'Kategori ditambahkan', 201);
+            jsonResponse(true, ['katParamId' => (int)$pdo->lastInsertId()], 'Kategori ditambahkan', 201);
         }
         if ($method === 'PUT' && $id > 0) {
             $stmt = $pdo->prepare('UPDATE "kategori_parameter" SET "katParamPaketId"=?, "katParamNama"=?, "katParamUrutan"=?, "katParamStatus"=? WHERE "katParamId"=?');
@@ -84,13 +84,13 @@ try {
 
     if ($type === 'parameter') {
         if ($method === 'POST') {
-            $stmt = $pdo->prepare('INSERT INTO "parameter_uji" ("paramKatParamId", "paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga", "paramUrutan", "paramStatus") VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING "paramId"');
+            $stmt = $pdo->prepare('INSERT INTO "parameter_uji" ("paramKatParamId", "paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga", "paramUrutan", "paramStatus") VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
             $stmt->execute([
                 (int)$input['paramKatParamId'], trim($input['paramNama']), $input['paramSatuan'] ?? null,
                 $input['paramBakuMutu'] ?? null, $input['paramMetode'] ?? null, (float)($input['paramHarga'] ?? 0),
                 (int)($input['paramUrutan'] ?? 0), (int)($input['paramStatus'] ?? 1)
             ]);
-            jsonResponse(true, ['paramId' => $stmt->fetchColumn()], 'Parameter ditambahkan', 201);
+            jsonResponse(true, ['paramId' => (int)$pdo->lastInsertId()], 'Parameter ditambahkan', 201);
         }
         if ($method === 'PUT' && $id > 0) {
             $stmt = $pdo->prepare('UPDATE "parameter_uji" SET "paramKatParamId"=?, "paramNama"=?, "paramSatuan"=?, "paramBakuMutu"=?, "paramMetode"=?, "paramHarga"=?, "paramUrutan"=?, "paramStatus"=? WHERE "paramId"=?');

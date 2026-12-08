@@ -57,16 +57,28 @@ if ($method === 'POST') {
 
     try {
         $pdo->beginTransaction();
-        $upsert = $pdo->prepare('
-            INSERT INTO "hasil_pemeriksaan" ("permintaanDetailId", "hasilNilai", "hasilMetode", "hasilWaktu", "hasilPemeriksa", "hasilStatus")
-            VALUES (?, ?, ?, NOW(), ?, ?)
-            ON CONFLICT ("permintaanDetailId") DO UPDATE SET
-                "hasilNilai" = EXCLUDED."hasilNilai",
-                "hasilMetode" = EXCLUDED."hasilMetode",
-                "hasilWaktu" = NOW(),
-                "hasilPemeriksa" = EXCLUDED."hasilPemeriksa",
-                "hasilStatus" = EXCLUDED."hasilStatus"
-        ');
+        $upsertSql = $dbDriver === 'mysql'
+            ? '
+                INSERT INTO "hasil_pemeriksaan" ("permintaanDetailId", "hasilNilai", "hasilMetode", "hasilWaktu", "hasilPemeriksa", "hasilStatus")
+                VALUES (?, ?, ?, NOW(), ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    "hasilNilai" = VALUES("hasilNilai"),
+                    "hasilMetode" = VALUES("hasilMetode"),
+                    "hasilWaktu" = NOW(),
+                    "hasilPemeriksa" = VALUES("hasilPemeriksa"),
+                    "hasilStatus" = VALUES("hasilStatus")
+            '
+            : '
+                INSERT INTO "hasil_pemeriksaan" ("permintaanDetailId", "hasilNilai", "hasilMetode", "hasilWaktu", "hasilPemeriksa", "hasilStatus")
+                VALUES (?, ?, ?, NOW(), ?, ?)
+                ON CONFLICT ("permintaanDetailId") DO UPDATE SET
+                    "hasilNilai" = EXCLUDED."hasilNilai",
+                    "hasilMetode" = EXCLUDED."hasilMetode",
+                    "hasilWaktu" = NOW(),
+                    "hasilPemeriksa" = EXCLUDED."hasilPemeriksa",
+                    "hasilStatus" = EXCLUDED."hasilStatus"
+            ';
+        $upsert = $pdo->prepare($upsertSql);
 
         foreach ($results as $r) {
             $detailId = (int)($r['permintaanDetailId'] ?? 0);

@@ -10,23 +10,45 @@ $env = static function (string $key, string $default = ''): string {
 };
 
 $dbUrl = $env('DATABASE_URL');
-if ($dbUrl !== '' && ($parts = parse_url($dbUrl)) !== false) {
-    $host = $parts['host'] ?? 'postgres.railway.internal';
-    $port = (string)($parts['port'] ?? '5432');
-    $db   = ltrim($parts['path'] ?? '/railway', '/');
-    $user = $parts['user'] ?? 'postgres';
-    $pass = $parts['pass'] ?? 'xysdulovhSeIpldKTQlyaQTQINPYjoFH';
+$urlParts = $dbUrl !== '' ? parse_url($dbUrl) : false;
+$urlDriver = null;
+if ($dbUrl !== '') {
+    $scheme = strtolower((string)($urlParts['scheme'] ?? ''));
+    $urlDriver = in_array($scheme, ['postgres', 'postgresql', 'pgsql'], true) ? 'pgsql' : ($scheme === 'mysql' ? 'mysql' : null);
+    if ($urlParts === false || $urlDriver === null) {
+        http_response_code(500);
+        echo json_encode(['success' => false, 'message' => 'DATABASE_URL tidak valid atau driver database tidak didukung']);
+        exit;
+    }
+}
+
+$dbDriver = strtolower($env('DB_CONNECTION', $urlDriver ?? 'pgsql'));
+if (!in_array($dbDriver, ['pgsql', 'mysql'], true)) {
+    http_response_code(500);
+    echo json_encode(['success' => false, 'message' => 'DB_CONNECTION harus bernilai pgsql atau mysql']);
+    exit;
+}
+
+if ($urlParts !== false) {
+    $host = $urlParts['host'] ?? '127.0.0.1';
+    $port = (string)($urlParts['port'] ?? ($dbDriver === 'mysql' ? '3306' : '5432'));
+    $db   = rawurldecode(ltrim($urlParts['path'] ?? '', '/'));
+    $user = rawurldecode($urlParts['user'] ?? ($dbDriver === 'mysql' ? 'root' : 'postgres'));
+    $pass = rawurldecode($urlParts['pass'] ?? '');
 } else {
-    $host = $env('PGHOST', '127.0.0.1');
-    $port = $env('PGPORT', '5432');
-    $db   = $env('PGDATABASE', 'testdb');
-    $user = $env('PGUSER', 'postgres');
-    $pass = $env('PGPASSWORD', '');
+    $host = $env('DB_HOST', $env('PGHOST', '127.0.0.1'));
+    $port = $env('DB_PORT', $env('PGPORT', $dbDriver === 'mysql' ? '3306' : '5432'));
+    $db   = $env('DB_DATABASE', $env('PGDATABASE', 'testdb'));
+    $user = $env('DB_USERNAME', $env('PGUSER', $dbDriver === 'mysql' ? 'root' : 'postgres'));
+    $pass = $env('DB_PASSWORD', $env('PGPASSWORD', ''));
 }
 
 try {
+    $dsn = $dbDriver === 'mysql'
+        ? "mysql:host=$host;port=$port;dbname=$db;charset=utf8mb4"
+        : "pgsql:host=$host;port=$port;dbname=$db";
     $pdo = new PDO(
-        "pgsql:host=$host;port=$port;dbname=$db",
+        $dsn,
         $user,
         $pass,
         [
@@ -35,9 +57,13 @@ try {
             PDO::ATTR_EMULATE_PREPARES => false
         ]
     );
+    if ($dbDriver === 'mysql') {
+        $pdo->exec("SET SESSION sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'ANSI_QUOTES')");
+    }
 } catch (PDOException $e) {
+    error_log('Database connection failed: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Koneksi Postgres gagal: ' . $e->getMessage()]);
+    echo json_encode(['success' => false, 'message' => 'Koneksi database gagal. Periksa konfigurasi dan driver database.']);
     exit;
 }
 

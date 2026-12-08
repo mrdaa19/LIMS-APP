@@ -44,14 +44,14 @@ try {
         $pdo->beginTransaction();
         $stmt = $pdo->prepare('
             INSERT INTO "user" ("userName", "userNip", "userJabatan", "userUsername", "userPassword", "userLevId", "userStatus", "userSavedUserId")
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING "userId"
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ');
         $stmt->execute([
             trim($input['userName']), $input['userNip'] ?? null, $input['userJabatan'] ?? null,
             trim($input['userUsername']), password_hash($input['userPassword'], PASSWORD_DEFAULT),
             (int)($input['userLevId'] ?? 1), (int)($input['userStatus'] ?? 1), (int)$authUser['userId']
         ]);
-        $newUserId = (int)$stmt->fetchColumn();
+        $newUserId = (int)$pdo->lastInsertId();
 
         if (!empty($input['modIds']) && is_array($input['modIds'])) {
             $insMod = $pdo->prepare('INSERT INTO "user_modul" ("usmoUserId", "usmoModId") VALUES (?, ?)');

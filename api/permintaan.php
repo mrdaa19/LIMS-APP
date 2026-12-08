@@ -116,7 +116,7 @@ if ($method === 'POST') {
             INSERT INTO "permintaan" (
                 "permintaanTgl", "permintaanNamaPelanggan", "permintaanAlamat", "permintaanNoRm", "permintaanNoHp",
                 "permintaanStatus", "permintaanPaymentStatus", "permintaanPaymentMethod", "permintaanBakuMutu"
-            ) VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?) RETURNING "permintaanId"
+            ) VALUES (NOW(), ?, ?, ?, ?, ?, ?, ?, ?)
         ');
         $stmt->execute([
             trim($input['permintaanNamaPelanggan']), $input['permintaanAlamat'] ?? null,
@@ -124,7 +124,7 @@ if ($method === 'POST') {
             (int)($input['permintaanStatus'] ?? 1), (int)($input['permintaanPaymentStatus'] ?? 0),
             $input['permintaanPaymentMethod'] ?? null, $input['permintaanBakuMutu'] ?? null
         ]);
-        $permintaanId = (int)$stmt->fetchColumn();
+        $permintaanId = (int)$pdo->lastInsertId();
         $nomorReq = 'REQ-' . date('Ym') . '-' . str_pad((string)$permintaanId, 4, '0', STR_PAD_LEFT);
         $pdo->prepare('UPDATE "permintaan" SET "permintaanNomor" = ? WHERE "permintaanId" = ?')->execute([$nomorReq, $permintaanId]);
 
@@ -132,7 +132,7 @@ if ($method === 'POST') {
             INSERT INTO "permintaan_sampel" (
                 "permintaanId", "sampelLokasi", "sampelJenis", "sampelWadah", "sampelVolume",
                 "sampelTglDiterima", "sampelPetugasSamplingId", "sampelUrutan"
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING "sampelId"
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ');
         $updSampleNo = $pdo->prepare('UPDATE "permintaan_sampel" SET "sampelNomor" = ? WHERE "sampelId" = ?');
         $insDetail = $pdo->prepare('
@@ -148,7 +148,7 @@ if ($method === 'POST') {
                 !empty($s['sampelPetugasSamplingId']) ? (int)$s['sampelPetugasSamplingId'] : null,
                 $idx + 1
             ]);
-            $sampelId = (int)$insSample->fetchColumn();
+            $sampelId = (int)$pdo->lastInsertId();
             $nomorSmp = 'SMP-' . date('Ym') . '-' . str_pad((string)$sampelId, 4, '0', STR_PAD_LEFT);
             $updSampleNo->execute([$nomorSmp, $sampelId]);
 

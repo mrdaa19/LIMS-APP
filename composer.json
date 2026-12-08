@@ -3,7 +3,6 @@
   "description": "Laboratory Information Management System",
   "require": {
     "php": "^8.2",
-    "ext-pdo": "*",
-    "ext-pdo_pgsql": "*"
+    "ext-pdo": "*"
   }
 }
