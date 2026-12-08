@@ -15,7 +15,7 @@ if ($mysqlUrl !== '' && ($parts = parse_url($mysqlUrl)) !== false) {
     $port = (string)($parts['port'] ?? '3306');
     $db   = ltrim($parts['path'] ?? '/railway', '/');
     $user = $parts['user'] ?? 'root';
-    $pass = $parts['pass'] ?? '';
+    $pass = $parts['pass'] ?? 'OeUqLofktRjWjfGQhpUDDZeIobdnijmA';
 } else {
     $host = $env('MYSQLHOST', '127.0.0.1');
     $port = $env('MYSQLPORT', '3306');
