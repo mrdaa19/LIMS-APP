@@ -8,12 +8,12 @@ if ($action === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($input['username'] ?? '');
     $password = $input['password'] ?? '';
 
-    $stmt = $pdo->prepare("
-        SELECT u.*, ul.userLevelTitle 
-        FROM user u 
-        LEFT JOIN user_level ul ON u.userLevId = ul.userLevelId 
-        WHERE u.userUsername = ? AND u.userStatus = 1 LIMIT 1
-    ");
+    $stmt = $pdo->prepare('
+        SELECT u.*, ul."userLevelTitle"
+        FROM "user" u
+        LEFT JOIN "user_level" ul ON u."userLevId" = ul."userLevelId"
+        WHERE u."userUsername" = ? AND u."userStatus" = 1 LIMIT 1
+    ');
     $stmt->execute([$username]);
     $user = $stmt->fetch();
 
@@ -21,13 +21,13 @@ if ($action === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         jsonResponse(false, null, 'Username atau password salah', 401);
     }
 
-    $modStmt = $pdo->prepare("
-        SELECT m.modId, m.modTitle, m.modUrl 
-        FROM user_modul um
-        JOIN modul m ON um.usmoModId = m.modId
-        WHERE um.usmoUserId = ? AND m.modStatus = 1
-        ORDER BY m.modId ASC
-    ");
+    $modStmt = $pdo->prepare('
+        SELECT m."modId", m."modTitle", m."modUrl"
+        FROM "user_modul" um
+        JOIN "modul" m ON um."usmoModId" = m."modId"
+        WHERE um."usmoUserId" = ? AND m."modStatus" = 1
+        ORDER BY m."modId" ASC
+    ');
     $modStmt->execute([$user['userId']]);
     $modules = $modStmt->fetchAll();
 
