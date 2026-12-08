@@ -25,10 +25,17 @@
     }
     @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
     @media print {
-      body * { visibility: hidden; }
-      #printArea, #printArea * { visibility: visible; }
-      #printArea { position: absolute; left: 0; top: 0; width: 100%; }
-      .no-print { display: none !important; }
+      @page { margin: 12mm; }
+      html, body { width: 100%; min-height: 0; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+      body * { visibility: hidden !important; }
+      #lhuModal, #lhuModal * { visibility: visible !important; }
+      #lhuModal { position: absolute !important; inset: 0 !important; display: block !important; width: 100% !important; height: auto !important; overflow: visible !important; background: #fff !important; }
+      #lhuModal .modal-dialog { width: 100% !important; max-width: none !important; margin: 0 !important; transform: none !important; }
+      #lhuModal .modal-content, #lhuModal .modal-body, #printArea { position: static !important; width: 100% !important; height: auto !important; max-height: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; border: 0 !important; box-shadow: none !important; }
+      #lhuModal .no-print, .modal-backdrop { display: none !important; }
+      #printArea { color: #000 !important; }
+      #printArea table { width: 100% !important; page-break-inside: auto; }
+      #printArea tr, #printArea img { page-break-inside: avoid; }
     }
   </style>
 </head>
