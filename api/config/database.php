@@ -1,6 +1,28 @@
 <?php
 if (session_status() === PHP_SESSION_NONE) {
+    ini_set('session.gc_maxlifetime', '3600');
+    $isHttps = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'secure' => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax'
+    ]);
     session_start();
+
+    $sessionTimeout = 60 * 60;
+    if (!empty($_SESSION['user'])) {
+        $lastActivity = (int)($_SESSION['last_activity'] ?? 0);
+        if ($lastActivity === 0) {
+            $_SESSION['last_activity'] = time();
+        } elseif (time() - $lastActivity >= $sessionTimeout) {
+            $_SESSION = [];
+            session_regenerate_id(true);
+        } else {
+            $_SESSION['last_activity'] = time();
+        }
+    }
 }
 header('Content-Type: application/json; charset=utf-8');
 
@@ -41,6 +63,14 @@ if ($urlParts !== false) {
     $db   = $env('DB_DATABASE', $env('PGDATABASE', 'testdb'));
     $user = $env('DB_USERNAME', $env('PGUSER', $dbDriver === 'mysql' ? 'root' : 'postgres'));
     $pass = $env('DB_PASSWORD', $env('PGPASSWORD', ''));
+}
+
+$pdoDriver = $dbDriver === 'mysql' ? 'pdo_mysql' : 'pdo_pgsql';
+if (!in_array($dbDriver, PDO::getAvailableDrivers(), true)) {
+    error_log('Required PDO driver is not installed: ' . $pdoDriver);
+    http_response_code(500);
+    echo json_encode(['success' => false, 'message' => 'Driver database ' . $pdoDriver . ' tidak tersedia di server.']);
+    exit;
 }
 
 try {
