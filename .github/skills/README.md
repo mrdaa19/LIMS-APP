@@ -12,6 +12,7 @@ Kumpulan skill ini membantu manusia maupun coding agent bekerja konsisten pada L
 - `database-engineer`: desain skema, kompatibilitas PostgreSQL/MySQL, migrasi, integritas, dan backup.
 - `product-writer-designer`: UI, UX, microcopy, dan penulisan yang spesifik serta alami.
 - `authorized-web-reverse-engineering`: analisis aplikasi milik sendiri atau yang memiliki izin eksplisit.
+- `token-efficient-ai`: menghemat token harian dan menjaga sesi AI tetap terarah tanpa mengorbankan kualitas, keamanan, atau verifikasi.
 
 ## Alur kerja bersama
 
