@@ -180,8 +180,13 @@ function openMasterModal(type) {
     body.innerHTML = `
       <div class="mb-2"><label class="form-label small">Kategori</label><select name="paramKatParamId" class="form-select">${kats.map(k => `<option value="${k.id}">${k.label}</option>`).join('')}</select></div>
       <div class="mb-2"><label class="form-label small">Cari Parameter</label><input type="search" class="form-control" oninput="filterParameterOptions(this)" placeholder="Ketik nama parameter"></div>
-      <div class="mb-2"><label class="form-label small">Pilih Parameter</label><select name="paramSourceId" class="form-select" required><option value="">Pilih parameter</option></select></div>
-      <input type="hidden" name="paramSourceType">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <label class="form-label small mb-0">Pilih satu atau beberapa parameter</label>
+        <small class="text-muted" data-selected-count>0 dipilih</small>
+      </div>
+      <div class="border rounded p-2" data-parameter-options style="max-height: 260px; overflow-y: auto">
+        <div class="small text-muted">Memuat daftar parameter...</div>
+      </div>
     `;
     loadParameterOptions(body);
   }
@@ -189,8 +194,22 @@ function openMasterModal(type) {
   document.getElementById('dynamicForm').onsubmit = async (e) => {
     e.preventDefault();
     const payload = Object.fromEntries(new FormData(e.target));
+    if (type === 'parameter') {
+      payload.paramSources = [...e.target.querySelectorAll('.param-source-check:checked')].map(input => ({
+        paramSourceId: Number(input.value),
+        paramSourceType: input.dataset.sourceType
+      }));
+      if (!payload.paramSources.length) {
+        alert('Pilih minimal satu parameter.');
+        return;
+      }
+    }
     const res = await api(`api/master.php?type=${type}`, { method: 'POST', body: JSON.stringify(payload) });
-    if (res.success) { modal.hide(); loadMaster(); } else alert(res.message);
+    if (res.success) {
+      modal.hide();
+      await loadMaster();
+      if (type === 'parameter') await loadParameterCatalog();
+    } else alert(res.message);
   };
   modal.show();
 }
@@ -198,23 +217,25 @@ function openMasterModal(type) {
 async function loadParameterOptions(body) {
   const res = await api('api/master.php?type=parameter-katalog');
   if (!res.success) { alert(res.message); return; }
-  const select = body.querySelector('[name="paramSourceId"]');
-  select.innerHTML = '<option value="">Pilih parameter</option>' + (res.data || []).map(p => `
-    <option value="${p.paramSourceId}" data-source-type="${p.paramSourceType}">${p.paramNama} (${p.paramSatuan || 'tanpa satuan'}) - ${rp(p.paramHarga)}${p.paket ? ` - ${p.paket}` : ''}</option>
-  `).join('');
-  select.addEventListener('change', () => {
-    body.querySelector('[name="paramSourceType"]').value = select.selectedOptions[0]?.dataset.sourceType || '';
+  const options = body.querySelector('[data-parameter-options]');
+  options.innerHTML = (res.data || []).map(p => `
+    <label class="catalog-param-option d-flex align-items-start gap-2 border-bottom py-2" data-search="${escapeHtml(`${p.paramNama} ${p.paramSatuan || ''} ${p.paket || ''}`.toLocaleLowerCase('id'))}">
+      <input type="checkbox" class="form-check-input param-source-check m-0 mt-1 flex-shrink-0" value="${p.paramSourceId}" data-source-type="${p.paramSourceType}">
+      <span class="small"><strong>${escapeHtml(p.paramNama)}</strong> (${escapeHtml(p.paramSatuan || 'tanpa satuan')}) - ${rp(p.paramHarga)}${p.paket ? ` <span class="text-muted">· ${escapeHtml(p.paket)}</span>` : ' <span class="text-success">· Di luar paket</span>'}</span>
+    </label>
+  `).join('') || '<div class="small text-muted">Belum ada data parameter. Tambahkan melalui halaman Data Parameter.</div>';
+  options.addEventListener('change', () => {
+    const count = options.querySelectorAll('.param-source-check:checked').length;
+    body.querySelector('[data-selected-count]').textContent = `${count} dipilih`;
   });
 }
 
 function filterParameterOptions(input) {
-  const select = input.parentElement.parentElement.querySelector('[name="paramSourceId"]');
   const query = input.value.trim().toLocaleLowerCase('id');
-  [...select.options].forEach((option, index) => {
-    if (index === 0) return;
-    option.hidden = !option.textContent.toLocaleLowerCase('id').includes(query);
+  const options = input.closest('#dynamicModalBody').querySelector('[data-parameter-options]');
+  options.querySelectorAll('.catalog-param-option').forEach(option => {
+    option.classList.toggle('d-none', !option.dataset.search.includes(query));
   });
-  if (select.selectedOptions[0]?.hidden) select.value = '';
 }
 
 document.getElementById('parameterKatalogForm').addEventListener('submit', async (e) => {

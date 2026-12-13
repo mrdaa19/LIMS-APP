@@ -129,29 +129,64 @@ try {
                 jsonResponse(true, ['paramKatalogId' => (int)$pdo->lastInsertId()], 'Parameter di luar paket ditambahkan', 201);
             }
 
-            $sourceId = (int)($input['paramSourceId'] ?? 0);
-            $sourceType = $input['paramSourceType'] ?? '';
-            if ($sourceId <= 0 || !in_array($sourceType, ['paket', 'mandiri'], true)) {
-                jsonResponse(false, null, 'Pilih parameter dari data yang tersedia', 400);
-            }
             $categoryStmt = $pdo->prepare('SELECT 1 FROM "kategori_parameter" WHERE "katParamId" = ? AND "katParamStatus" = 1');
             $categoryStmt->execute([$categoryId]);
             if (!$categoryStmt->fetchColumn()) jsonResponse(false, null, 'Kategori tidak ditemukan', 404);
 
-            $sourceTable = $sourceType === 'paket' ? 'parameter_uji' : 'parameter_katalog';
-            $sourceKey = $sourceType === 'paket' ? 'paramId' : 'paramKatalogId';
-            $sourceStmt = $pdo->prepare("SELECT \"paramNama\", \"paramSatuan\", \"paramBakuMutu\", \"paramMetode\", \"paramHarga\" FROM \"$sourceTable\" WHERE \"$sourceKey\" = ? AND \"paramStatus\" = 1");
-            $sourceStmt->execute([$sourceId]);
-            $source = $sourceStmt->fetch();
-            if (!$source) jsonResponse(false, null, 'Parameter yang dipilih tidak ditemukan', 404);
+            $sources = $input['paramSources'] ?? [];
+            if (!is_array($sources)) {
+                jsonResponse(false, null, 'Pilihan parameter tidak valid', 400);
+            }
+            if (!$sources && isset($input['paramSourceId'], $input['paramSourceType'])) {
+                $sources = [['paramSourceId' => $input['paramSourceId'], 'paramSourceType' => $input['paramSourceType']]];
+            }
+            if (!$sources) {
+                jsonResponse(false, null, 'Pilih minimal satu parameter dari data yang tersedia', 400);
+            }
+
+            $sourceStmtByType = [
+                'paket' => $pdo->prepare('SELECT "paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga" FROM "parameter_uji" WHERE "paramId" = ? AND "paramStatus" = 1'),
+                'mandiri' => $pdo->prepare('SELECT "paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga" FROM "parameter_katalog" WHERE "paramKatalogId" = ? AND "paramStatus" = 1')
+            ];
+            $parametersToCopy = [];
+            $seenSources = [];
+            foreach ($sources as $source) {
+                if (!is_array($source)) {
+                    jsonResponse(false, null, 'Pilihan parameter tidak valid', 400);
+                }
+                $sourceId = (int)($source['paramSourceId'] ?? 0);
+                $sourceType = $source['paramSourceType'] ?? '';
+                if ($sourceId <= 0 || !is_string($sourceType) || !in_array($sourceType, ['paket', 'mandiri'], true)) {
+                    jsonResponse(false, null, 'Pilihan parameter tidak valid', 400);
+                }
+
+                $sourceKey = $sourceType . ':' . $sourceId;
+                if (isset($seenSources[$sourceKey])) continue;
+                $seenSources[$sourceKey] = true;
+                $sourceStmtByType[$sourceType]->execute([$sourceId]);
+                $parameter = $sourceStmtByType[$sourceType]->fetch();
+                if (!$parameter) jsonResponse(false, null, 'Salah satu parameter yang dipilih tidak ditemukan', 404);
+                $parametersToCopy[] = $parameter;
+            }
 
             $stmt = $pdo->prepare('INSERT INTO "parameter_uji" ("paramKatParamId", "paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga", "paramUrutan", "paramStatus") VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-            $stmt->execute([
-                $categoryId, $source['paramNama'], $source['paramSatuan'],
-                $source['paramBakuMutu'], $source['paramMetode'], (float)$source['paramHarga'],
-                (int)($input['paramUrutan'] ?? 0), (int)($input['paramStatus'] ?? 1)
-            ]);
-            jsonResponse(true, ['paramId' => (int)$pdo->lastInsertId()], 'Parameter ditambahkan', 201);
+            $newParamIds = [];
+            try {
+                $pdo->beginTransaction();
+                foreach ($parametersToCopy as $index => $parameter) {
+                    $stmt->execute([
+                        $categoryId, $parameter['paramNama'], $parameter['paramSatuan'],
+                        $parameter['paramBakuMutu'], $parameter['paramMetode'], (float)$parameter['paramHarga'],
+                        (int)($input['paramUrutan'] ?? 0) + $index, (int)($input['paramStatus'] ?? 1)
+                    ]);
+                    $newParamIds[] = (int)$pdo->lastInsertId();
+                }
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
+            }
+            jsonResponse(true, ['paramIds' => $newParamIds], count($newParamIds) . ' parameter ditambahkan ke paket', 201);
         }
         if ($method === 'PUT' && $id > 0) {
             $stmt = $pdo->prepare('UPDATE "parameter_uji" SET "paramKatParamId"=?, "paramNama"=?, "paramSatuan"=?, "paramBakuMutu"=?, "paramMetode"=?, "paramHarga"=?, "paramUrutan"=?, "paramStatus"=? WHERE "paramId"=?');
@@ -204,6 +239,7 @@ try {
         jsonResponse(true, null, 'Parameter dihapus dari katalog');
     }
 } catch (PDOException $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
     if (str_starts_with((string)$e->getCode(), '23')) {
         jsonResponse(false, null, 'Data tidak dapat dihapus/disimpan karena terikat transaksi atau duplikat', 409);
     }

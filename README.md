@@ -35,8 +35,9 @@ the URL directly in a browser is rejected because that sends a GET request.
 The migration is safe to call again because it creates the table only if absent.
 
 Existing parameters in packages are available in the catalog and as options
-when adding a parameter to another package. Selecting one creates a package
-entry with a copy of its current name, unit, quality standard, method, and price.
+when adding parameters to another package. Search and select one or more
+parameters; each package entry copies the source's current name, unit, quality
+standard, method, and price.
 The catalog's edit action updates the selected standalone or package parameter;
 delete deactivates it so it is no longer offered for new selections while
 existing order records remain intact.
