@@ -1,4 +1,4 @@
-let state = { user: null, modules: [], tree: [], petugas: [], activeReqId: null };
+let state = { user: null, modules: [], tree: [], petugas: [], parameterCatalog: [], activeReqId: null };
 const statusBadge = {
   0: '<span class="badge bg-secondary">Draft</span>',
   1: '<span class="badge bg-primary">Diajukan</span>',
@@ -6,6 +6,9 @@ const statusBadge = {
   3: '<span class="badge bg-success">Selesai</span>'
 };
 const rp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+})[char]);
 
 async function api(url, opts = {}) {
   const res = await fetch(url, {
@@ -55,30 +58,6 @@ function navigate(route, el = null) {
   if (route === 'manajemen-user') loadUsers();
 }
 
-async function runParameterMigration() {
-  if (!confirm('Jalankan migrasi untuk menyiapkan tabel katalog parameter?')) return;
-  const button = [...document.querySelectorAll('button')].find(el => el.getAttribute('onclick') === 'runParameterMigration()');
-  if (button) {
-    button.disabled = true;
-    button.textContent = 'Menyiapkan...';
-  }
-
-  try {
-    const res = await api('api/migrate_parameter_katalog.php', { method: 'POST' });
-    alert(res.message || 'Respons migrasi tidak memiliki pesan');
-    if (res.success) {
-      await loadParameterCatalog();
-    }
-  } catch (error) {
-    alert('Migrasi tidak dapat dijalankan: ' + (error.message || 'kesalahan jaringan'));
-  } finally {
-    if (button) {
-      button.disabled = false;
-      button.textContent = 'Siapkan Katalog';
-    }
-  }
-}
-
 async function loadDashboard() {
   const [st, ord] = await Promise.all([api('api/permintaan.php?action=stats'), api('api/permintaan.php')]);
   const map = Object.fromEntries((st.data.byStatus || []).map(x => [x.permintaanStatus, x.total]));
@@ -122,14 +101,58 @@ async function loadMaster() {
 async function loadParameterCatalog() {
   const res = await api('api/master.php?type=parameter-katalog');
   if (!res.success) { alert(res.message); return; }
-  const parameters = res.data || [];
-  document.getElementById('parameterCatalogBody').innerHTML = parameters.map(p => `
+  state.parameterCatalog = res.data || [];
+  document.getElementById('parameterCatalogBody').innerHTML = state.parameterCatalog.map((p, index) => `
     <tr>
-      <td class="fw-semibold">${p.paramNama}</td><td>${p.paramSatuan || '-'}</td>
-      <td>${p.paramBakuMutu || '-'}</td><td>${p.paramMetode || '-'}</td>
-      <td>${rp(p.paramHarga)}</td><td><span class="badge ${p.paramSourceType === 'mandiri' ? 'bg-success' : 'bg-secondary'}">${p.paramSourceType === 'mandiri' ? 'Di luar paket' : `Paket: ${p.paket}`}</span></td>
+      <td class="fw-semibold">${escapeHtml(p.paramNama)}</td><td>${escapeHtml(p.paramSatuan || '-')}</td>
+      <td>${escapeHtml(p.paramBakuMutu || '-')}</td><td>${escapeHtml(p.paramMetode || '-')}</td>
+      <td>${rp(p.paramHarga)}</td><td><span class="badge ${p.paramSourceType === 'mandiri' ? 'bg-success' : 'bg-secondary'}">${p.paramSourceType === 'mandiri' ? 'Di luar paket' : `Paket: ${escapeHtml(p.paket)}`}</span></td>
+      <td class="text-nowrap">
+        <button class="btn btn-outline-primary btn-sm" onclick="editCatalogParameter(${index})">Edit</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="deleteCatalogParameter('${p.paramSourceType}', ${p.paramSourceId})">Hapus</button>
+      </td>
     </tr>
   `).join('');
+}
+
+function editCatalogParameter(index) {
+  const parameter = state.parameterCatalog[index];
+  if (!parameter) return;
+  const modal = new bootstrap.Modal(document.getElementById('dynamicModal'));
+  const form = document.getElementById('dynamicForm');
+  document.getElementById('dynamicModalTitle').textContent = 'Edit Parameter';
+  document.getElementById('dynamicModalBody').innerHTML = `
+    <div class="mb-2"><label class="form-label small">Nama Parameter *</label><input name="paramNama" class="form-control" value="${escapeHtml(parameter.paramNama)}" required></div>
+    <div class="row g-2 mb-2">
+      <div class="col"><label class="form-label small">Satuan</label><input name="paramSatuan" class="form-control" value="${escapeHtml(parameter.paramSatuan || '')}"></div>
+      <div class="col"><label class="form-label small">Tarif (Rp)</label><input type="number" name="paramHarga" class="form-control" min="0" step="0.01" value="${Number(parameter.paramHarga) || 0}" required></div>
+    </div>
+    <div class="mb-2"><label class="form-label small">Baku Mutu</label><input name="paramBakuMutu" class="form-control" value="${escapeHtml(parameter.paramBakuMutu || '')}"></div>
+    <div class="mb-2"><label class="form-label small">Metode Uji</label><input name="paramMetode" class="form-control" value="${escapeHtml(parameter.paramMetode || '')}"></div>
+  `;
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const payload = Object.fromEntries(new FormData(form));
+    const res = await api(`api/master.php?type=parameter-katalog&id=${parameter.paramSourceId}&sourceType=${parameter.paramSourceType}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    if (res.success) {
+      modal.hide();
+      await loadParameterCatalog();
+      await loadMaster();
+    } else alert(res.message);
+  };
+  modal.show();
+}
+
+async function deleteCatalogParameter(sourceType, sourceId) {
+  if (!confirm('Hapus parameter ini dari katalog? Parameter tidak akan tersedia untuk pilihan baru.')) return;
+  const res = await api(`api/master.php?type=parameter-katalog&id=${sourceId}&sourceType=${sourceType}`, { method: 'DELETE' });
+  if (res.success) {
+    await loadParameterCatalog();
+    await loadMaster();
+  } else alert(res.message);
 }
 
 function openMasterModal(type) {

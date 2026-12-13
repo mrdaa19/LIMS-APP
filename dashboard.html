@@ -82,7 +82,6 @@
           <button class="btn btn-outline-primary btn-sm" onclick="openMasterModal('kategori')">+ Kategori</button>
           <button class="btn btn-success btn-sm" onclick="openMasterModal('parameter')">+ Parameter ke Paket</button>
           <button class="btn btn-outline-success btn-sm" onclick="navigate('parameter-katalog')">Data Parameter</button>
-          <button class="btn btn-outline-secondary btn-sm" onclick="runParameterMigration()">Siapkan Katalog</button>
         </div>
       </div>
       <div id="masterTreeContainer" class="row g-3"></div>
@@ -112,7 +111,7 @@
       <div class="card border-0 shadow-sm">
         <div class="card-header bg-white fw-semibold">Parameter yang Pernah Diinput</div>
         <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-          <thead class="table-light"><tr><th>Nama Parameter</th><th>Satuan</th><th>Baku Mutu</th><th>Metode</th><th>Tarif</th><th>Sumber</th></tr></thead>
+          <thead class="table-light"><tr><th>Nama Parameter</th><th>Satuan</th><th>Baku Mutu</th><th>Metode</th><th>Tarif</th><th>Sumber</th><th>Aksi</th></tr></thead>
           <tbody id="parameterCatalogBody"></tbody>
         </table></div>
       </div>
@@ -207,7 +206,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="assets/js/app.js?v=75d0fc9"></script>
+<script src="assets/js/app.js?v=parameter-actions-20261213"></script>
 <script>
   (() => {
     const sidebar = document.getElementById('appSidebar');

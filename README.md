@@ -33,11 +33,13 @@ fetch('api/migrate_parameter_katalog.php', { method: 'POST' })
 The endpoint requires a logged-in session and Master Parameter access; opening
 the URL directly in a browser is rejected because that sends a GET request.
 The migration is safe to call again because it creates the table only if absent.
-On mobile, open **Master Parameter** in the application and tap **Siapkan Katalog**.
 
 Existing parameters in packages are available in the catalog and as options
 when adding a parameter to another package. Selecting one creates a package
 entry with a copy of its current name, unit, quality standard, method, and price.
+The catalog's edit action updates the selected standalone or package parameter;
+delete deactivates it so it is no longer offered for new selections while
+existing order records remain intact.
 
 Both PDO drivers are declared in `composer.json` so Railway's PHP/Nixpacks
 builder installs them. Keep them enabled when switching `DB_CONNECTION` between

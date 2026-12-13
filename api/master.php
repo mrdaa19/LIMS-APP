@@ -167,6 +167,42 @@ try {
             jsonResponse(true, null, 'Parameter dihapus');
         }
     }
+
+    if ($type === 'parameter-katalog' && in_array($method, ['PUT', 'DELETE'], true)) {
+        $sourceType = $_GET['sourceType'] ?? '';
+        if (!in_array($sourceType, ['paket', 'mandiri'], true) || $id <= 0) {
+            jsonResponse(false, null, 'Parameter tidak valid', 400);
+        }
+
+        $sourceTable = $sourceType === 'paket' ? 'parameter_uji' : 'parameter_katalog';
+        $sourceKey = $sourceType === 'paket' ? 'paramId' : 'paramKatalogId';
+        $exists = $pdo->prepare("SELECT 1 FROM \"$sourceTable\" WHERE \"$sourceKey\" = ? AND \"paramStatus\" = 1");
+        $exists->execute([$id]);
+        if (!$exists->fetchColumn()) jsonResponse(false, null, 'Parameter tidak ditemukan', 404);
+
+        if ($method === 'PUT') {
+            $name = trim((string)($input['paramNama'] ?? ''));
+            $price = $input['paramHarga'] ?? null;
+            if ($name === '' || !is_numeric($price) || (float)$price < 0) {
+                jsonResponse(false, null, 'Nama parameter dan tarif yang valid wajib diisi', 400);
+            }
+
+            $stmt = $pdo->prepare("UPDATE \"$sourceTable\" SET \"paramNama\" = ?, \"paramSatuan\" = ?, \"paramBakuMutu\" = ?, \"paramMetode\" = ?, \"paramHarga\" = ? WHERE \"$sourceKey\" = ?");
+            $stmt->execute([
+                $name,
+                trim((string)($input['paramSatuan'] ?? '')) ?: null,
+                trim((string)($input['paramBakuMutu'] ?? '')) ?: null,
+                trim((string)($input['paramMetode'] ?? '')) ?: null,
+                (float)$price,
+                $id
+            ]);
+            jsonResponse(true, null, 'Parameter diperbarui');
+        }
+
+        $stmt = $pdo->prepare("UPDATE \"$sourceTable\" SET \"paramStatus\" = 0 WHERE \"$sourceKey\" = ?");
+        $stmt->execute([$id]);
+        jsonResponse(true, null, 'Parameter dihapus dari katalog');
+    }
 } catch (PDOException $e) {
     if (str_starts_with((string)$e->getCode(), '23')) {
         jsonResponse(false, null, 'Data tidak dapat dihapus/disimpan karena terikat transaksi atau duplikat', 409);
