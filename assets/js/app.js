@@ -57,8 +57,26 @@ function navigate(route, el = null) {
 
 async function runParameterMigration() {
   if (!confirm('Jalankan migrasi untuk menyiapkan tabel katalog parameter?')) return;
-  const res = await api('api/migrate_parameter_katalog.php', { method: 'POST' });
-  alert(res.message);
+  const button = [...document.querySelectorAll('button')].find(el => el.getAttribute('onclick') === 'runParameterMigration()');
+  if (button) {
+    button.disabled = true;
+    button.textContent = 'Menyiapkan...';
+  }
+
+  try {
+    const res = await api('api/migrate_parameter_katalog.php', { method: 'POST' });
+    alert(res.message || 'Respons migrasi tidak memiliki pesan');
+    if (res.success) {
+      await loadParameterCatalog();
+    }
+  } catch (error) {
+    alert('Migrasi tidak dapat dijalankan: ' + (error.message || 'kesalahan jaringan'));
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = 'Siapkan Katalog';
+    }
+  }
 }
 
 async function loadDashboard() {

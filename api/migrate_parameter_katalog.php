@@ -26,7 +26,16 @@ if ($migrationSql === false) {
 
 try {
     $pdo->exec($migrationSql);
-    jsonResponse(true, null, 'Migrasi katalog parameter berhasil dijalankan');
+
+    $tableExists = $driver === 'pgsql'
+        ? (bool)$pdo->query("SELECT to_regclass('public.parameter_katalog')")->fetchColumn()
+        : (bool)$pdo->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'parameter_katalog'")->fetchColumn();
+
+    if (!$tableExists) {
+        jsonResponse(false, null, 'Migrasi selesai dieksekusi, tetapi tabel parameter_katalog belum terdeteksi', 500);
+    }
+
+    jsonResponse(true, ['driver' => $driver, 'table' => 'parameter_katalog'], 'Migrasi katalog parameter berhasil dijalankan');
 } catch (PDOException $e) {
     error_log('Parameter catalog migration failed: ' . $e->getMessage());
     jsonResponse(false, null, 'Migrasi katalog parameter gagal dijalankan', 500);
