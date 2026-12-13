@@ -33,10 +33,16 @@ async function init() {
     </li>
   `).join('');
 
-  if (state.modules.length) navigate(state.modules[0].modUrl);
+  if (state.modules.length) {
+    const savedRoute = sessionStorage.getItem('lims-active-route');
+    const canOpenSavedRoute = state.modules.some(m => m.modUrl === savedRoute)
+      || (savedRoute === 'parameter-katalog' && state.modules.some(m => m.modUrl === 'master-parameter'));
+    navigate(canOpenSavedRoute ? savedRoute : state.modules[0].modUrl);
+  }
 }
 
 async function logout() {
+  sessionStorage.removeItem('lims-active-route');
   await api('api/auth.php?action=logout');
   location.href = 'index.html';
 }
@@ -45,9 +51,12 @@ function navigate(route, el = null) {
   document.querySelectorAll('.app-view').forEach(v => v.classList.add('d-none'));
   const target = document.getElementById('view-' + route);
   if (target) target.classList.remove('d-none');
-  if (el) {
+  if (target) sessionStorage.setItem('lims-active-route', route);
+  const menuRoute = route === 'parameter-katalog' ? 'master-parameter' : route;
+  const activeLink = el || [...document.querySelectorAll('#sidebarMenu .nav-link')].find(a => a.dataset.route === menuRoute);
+  if (activeLink) {
     document.querySelectorAll('#sidebarMenu .nav-link').forEach(a => a.classList.remove('active'));
-    el.classList.add('active');
+    activeLink.classList.add('active');
   }
   if (route === 'dashboard') loadDashboard();
   if (route === 'master-parameter') loadMaster();
