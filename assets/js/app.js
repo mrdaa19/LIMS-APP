@@ -48,10 +48,17 @@ function navigate(route, el = null) {
   }
   if (route === 'dashboard') loadDashboard();
   if (route === 'master-parameter') loadMaster();
+  if (route === 'parameter-katalog') loadParameterCatalog();
   if (route === 'permintaan-baru') loadOrderForm();
   if (route === 'antrean-pengujian') loadLabQueue();
   if (route === 'pembayaran-lhu') loadBilling();
   if (route === 'manajemen-user') loadUsers();
+}
+
+async function runParameterMigration() {
+  if (!confirm('Jalankan migrasi untuk menyiapkan tabel katalog parameter?')) return;
+  const res = await api('api/migrate_parameter_katalog.php', { method: 'POST' });
+  alert(res.message);
 }
 
 async function loadDashboard() {
@@ -94,6 +101,19 @@ async function loadMaster() {
   `).join('');
 }
 
+async function loadParameterCatalog() {
+  const res = await api('api/master.php?type=parameter-katalog');
+  if (!res.success) { alert(res.message); return; }
+  const parameters = res.data || [];
+  document.getElementById('parameterCatalogBody').innerHTML = parameters.map(p => `
+    <tr>
+      <td class="fw-semibold">${p.paramNama}</td><td>${p.paramSatuan || '-'}</td>
+      <td>${p.paramBakuMutu || '-'}</td><td>${p.paramMetode || '-'}</td>
+      <td>${rp(p.paramHarga)}</td><td><span class="badge ${p.paramSourceType === 'mandiri' ? 'bg-success' : 'bg-secondary'}">${p.paramSourceType === 'mandiri' ? 'Di luar paket' : `Paket: ${p.paket}`}</span></td>
+    </tr>
+  `).join('');
+}
+
 function openMasterModal(type) {
   const modal = new bootstrap.Modal(document.getElementById('dynamicModal'));
   const body = document.getElementById('dynamicModalBody');
@@ -112,16 +132,17 @@ function openMasterModal(type) {
     `;
   } else {
     const kats = state.tree.flatMap(p => p.categories.map(k => ({ id: k.katParamId, label: `${p.paketNama} - ${k.katParamNama}` })));
+    if (!kats.length) {
+      alert('Tambahkan paket dan kategori terlebih dahulu.');
+      return;
+    }
     body.innerHTML = `
       <div class="mb-2"><label class="form-label small">Kategori</label><select name="paramKatParamId" class="form-select">${kats.map(k => `<option value="${k.id}">${k.label}</option>`).join('')}</select></div>
-      <div class="mb-2"><label class="form-label small">Nama Parameter</label><input name="paramNama" class="form-control" required></div>
-      <div class="row g-2 mb-2">
-        <div class="col"><label class="form-label small">Satuan</label><input name="paramSatuan" class="form-control"></div>
-        <div class="col"><label class="form-label small">Tarif (Rp)</label><input type="number" name="paramHarga" class="form-control" value="0"></div>
-      </div>
-      <div class="mb-2"><label class="form-label small">Baku Mutu</label><input name="paramBakuMutu" class="form-control"></div>
-      <div class="mb-2"><label class="form-label small">Metode Uji</label><input name="paramMetode" class="form-control"></div>
+      <div class="mb-2"><label class="form-label small">Cari Parameter</label><input type="search" class="form-control" oninput="filterParameterOptions(this)" placeholder="Ketik nama parameter"></div>
+      <div class="mb-2"><label class="form-label small">Pilih Parameter</label><select name="paramSourceId" class="form-select" required><option value="">Pilih parameter</option></select></div>
+      <input type="hidden" name="paramSourceType">
     `;
+    loadParameterOptions(body);
   }
 
   document.getElementById('dynamicForm').onsubmit = async (e) => {
@@ -132,6 +153,39 @@ function openMasterModal(type) {
   };
   modal.show();
 }
+
+async function loadParameterOptions(body) {
+  const res = await api('api/master.php?type=parameter-katalog');
+  if (!res.success) { alert(res.message); return; }
+  const select = body.querySelector('[name="paramSourceId"]');
+  select.innerHTML = '<option value="">Pilih parameter</option>' + (res.data || []).map(p => `
+    <option value="${p.paramSourceId}" data-source-type="${p.paramSourceType}">${p.paramNama} (${p.paramSatuan || 'tanpa satuan'}) - ${rp(p.paramHarga)}${p.paket ? ` - ${p.paket}` : ''}</option>
+  `).join('');
+  select.addEventListener('change', () => {
+    body.querySelector('[name="paramSourceType"]').value = select.selectedOptions[0]?.dataset.sourceType || '';
+  });
+}
+
+function filterParameterOptions(input) {
+  const select = input.parentElement.parentElement.querySelector('[name="paramSourceId"]');
+  const query = input.value.trim().toLocaleLowerCase('id');
+  [...select.options].forEach((option, index) => {
+    if (index === 0) return;
+    option.hidden = !option.textContent.toLocaleLowerCase('id').includes(query);
+  });
+  if (select.selectedOptions[0]?.hidden) select.value = '';
+}
+
+document.getElementById('parameterKatalogForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const payload = Object.fromEntries(new FormData(e.target));
+  const res = await api('api/master.php?type=parameter', { method: 'POST', body: JSON.stringify(payload) });
+  if (res.success) {
+    e.target.reset();
+    e.target.elements.paramHarga.value = '0';
+    await loadParameterCatalog();
+  } else alert(res.message);
+});
 
 async function loadOrderForm() {
   const [tr, pt] = await Promise.all([api('api/master.php?type=tree'), api('api/users.php?type=petugas')]);

@@ -43,6 +43,36 @@ if ($method === 'GET') {
         $stmt->execute($katId ? [$katId] : []);
         jsonResponse(true, $stmt->fetchAll());
     }
+    if ($type === 'parameter-katalog') {
+        $packageParams = $pdo->query('
+            SELECT pu."paramId" AS "paramSourceId", pu."paramNama", pu."paramSatuan", pu."paramBakuMutu",
+                   pu."paramMetode", pu."paramHarga", pkt."paketNama" AS "paket"
+            FROM "parameter_uji" pu
+            JOIN "kategori_parameter" kp ON pu."paramKatParamId" = kp."katParamId"
+            JOIN "paket" pkt ON kp."katParamPaketId" = pkt."paketId"
+            WHERE pu."paramStatus" = 1
+        ')->fetchAll();
+        $standaloneParams = $pdo->query('
+            SELECT "paramKatalogId" AS "paramSourceId", "paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga",
+                   NULL AS "paket"
+            FROM "parameter_katalog"
+            WHERE "paramStatus" = 1
+        ')->fetchAll();
+
+        $catalog = [];
+        foreach ($packageParams as $parameter) {
+            $parameter['paramSourceType'] = 'paket';
+            $parameter['paramSourceId'] = (int)$parameter['paramSourceId'];
+            $catalog[] = $parameter;
+        }
+        foreach ($standaloneParams as $parameter) {
+            $parameter['paramSourceType'] = 'mandiri';
+            $parameter['paramSourceId'] = (int)$parameter['paramSourceId'];
+            $catalog[] = $parameter;
+        }
+        usort($catalog, static fn(array $a, array $b): int => strcasecmp($a['paramNama'], $b['paramNama']));
+        jsonResponse(true, $catalog);
+    }
 }
 
 requireModul('master-parameter');
@@ -84,10 +114,41 @@ try {
 
     if ($type === 'parameter') {
         if ($method === 'POST') {
+            $categoryId = (int)($input['paramKatParamId'] ?? 0);
+            if ($categoryId <= 0) {
+                $name = trim((string)($input['paramNama'] ?? ''));
+                if ($name === '') jsonResponse(false, null, 'Nama parameter wajib diisi', 400);
+                $stmt = $pdo->prepare('
+                    INSERT INTO "parameter_katalog" ("paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga", "paramStatus")
+                    VALUES (?, ?, ?, ?, ?, ?)
+                ');
+                $stmt->execute([
+                    $name, $input['paramSatuan'] ?? null, $input['paramBakuMutu'] ?? null,
+                    $input['paramMetode'] ?? null, (float)($input['paramHarga'] ?? 0), 1
+                ]);
+                jsonResponse(true, ['paramKatalogId' => (int)$pdo->lastInsertId()], 'Parameter di luar paket ditambahkan', 201);
+            }
+
+            $sourceId = (int)($input['paramSourceId'] ?? 0);
+            $sourceType = $input['paramSourceType'] ?? '';
+            if ($sourceId <= 0 || !in_array($sourceType, ['paket', 'mandiri'], true)) {
+                jsonResponse(false, null, 'Pilih parameter dari data yang tersedia', 400);
+            }
+            $categoryStmt = $pdo->prepare('SELECT 1 FROM "kategori_parameter" WHERE "katParamId" = ? AND "katParamStatus" = 1');
+            $categoryStmt->execute([$categoryId]);
+            if (!$categoryStmt->fetchColumn()) jsonResponse(false, null, 'Kategori tidak ditemukan', 404);
+
+            $sourceTable = $sourceType === 'paket' ? 'parameter_uji' : 'parameter_katalog';
+            $sourceKey = $sourceType === 'paket' ? 'paramId' : 'paramKatalogId';
+            $sourceStmt = $pdo->prepare("SELECT \"paramNama\", \"paramSatuan\", \"paramBakuMutu\", \"paramMetode\", \"paramHarga\" FROM \"$sourceTable\" WHERE \"$sourceKey\" = ? AND \"paramStatus\" = 1");
+            $sourceStmt->execute([$sourceId]);
+            $source = $sourceStmt->fetch();
+            if (!$source) jsonResponse(false, null, 'Parameter yang dipilih tidak ditemukan', 404);
+
             $stmt = $pdo->prepare('INSERT INTO "parameter_uji" ("paramKatParamId", "paramNama", "paramSatuan", "paramBakuMutu", "paramMetode", "paramHarga", "paramUrutan", "paramStatus") VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
             $stmt->execute([
-                (int)$input['paramKatParamId'], trim($input['paramNama']), $input['paramSatuan'] ?? null,
-                $input['paramBakuMutu'] ?? null, $input['paramMetode'] ?? null, (float)($input['paramHarga'] ?? 0),
+                $categoryId, $source['paramNama'], $source['paramSatuan'],
+                $source['paramBakuMutu'], $source['paramMetode'], (float)$source['paramHarga'],
                 (int)($input['paramUrutan'] ?? 0), (int)($input['paramStatus'] ?? 1)
             ]);
             jsonResponse(true, ['paramId' => (int)$pdo->lastInsertId()], 'Parameter ditambahkan', 201);

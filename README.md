@@ -14,6 +14,31 @@ because the API quotes identifiers with double quotes. The destination database
 must use a schema compatible with the existing table and column names; changing
 the connection does not migrate data or create tables.
 
+Before using the standalone parameter catalog, apply the migration that matches
+the configured database:
+
+- PostgreSQL: `database/migrations/20261212_create_parameter_katalog.pgsql.sql`
+- MySQL: `database/migrations/20261212_create_parameter_katalog.mysql.sql`
+
+Alternatively, after deploying these files, sign in with an account that has
+the **Master Parameter** module and run this POST request from the browser
+console on the application:
+
+```js
+fetch('api/migrate_parameter_katalog.php', { method: 'POST' })
+  .then(response => response.json())
+  .then(console.log);
+```
+
+The endpoint requires a logged-in session and Master Parameter access; opening
+the URL directly in a browser is rejected because that sends a GET request.
+The migration is safe to call again because it creates the table only if absent.
+On mobile, open **Master Parameter** in the application and tap **Siapkan Katalog**.
+
+Existing parameters in packages are available in the catalog and as options
+when adding a parameter to another package. Selecting one creates a package
+entry with a copy of its current name, unit, quality standard, method, and price.
+
 Both PDO drivers are declared in `composer.json` so Railway's PHP/Nixpacks
 builder installs them. Keep them enabled when switching `DB_CONNECTION` between
 PostgreSQL and MySQL.
