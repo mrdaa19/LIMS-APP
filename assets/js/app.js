@@ -727,26 +727,43 @@ function klinikAddItemRow() {
   div.className = 'klinik-item-row row g-2 align-items-end mb-2 border rounded p-2 bg-light';
   div.innerHTML = `
     <div class="col-12 col-md-4"><label class="form-label small mb-0">Pilih dari Katalog</label>
-      <select class="form-select form-select-sm ki-katalog"><option value="">- Manual / Ketik sendiri -</option>${options}</select></div>
-    <div class="col-12 col-md-4"><label class="form-label small mb-0">Nama Pemeriksaan *</label><input class="form-control form-control-sm ki-nama" required></div>
-    <div class="col-6 col-md-1"><label class="form-label small mb-0">Satuan</label><input class="form-control form-control-sm ki-satuan"></div>
+      <select class="form-select form-select-sm ki-katalog" onchange="handleKatalogChange(this)"><option value="">- Manual / Ketik sendiri -</option>${options}</select></div>
+    <div class="col-12 col-md-4"><label class="form-label small mb-0">Nama Pemeriksaan *</label><input class="form-control form-control-sm ki-nama" placeholder="Ketik nama pemeriksaan" required></div>
+    <div class="col-6 col-md-1"><label class="form-label small mb-0">Satuan</label><input class="form-control form-control-sm ki-satuan" placeholder="mg/L"></div>
     <div class="col-6 col-md-1"><label class="form-label small mb-0">Tarif</label><input type="number" min="0" class="form-control form-control-sm ki-harga" value="0"></div>
-    <div class="col-6 col-md-1"><label class="form-label small mb-0">Baku Mutu</label><input class="form-control form-control-sm ki-baku"></div>
+    <div class="col-6 col-md-1"><label class="form-label small mb-0">Baku Mutu</label><input class="form-control form-control-sm ki-baku" placeholder="opsional"></div>
     <div class="col-6 col-md-1 text-end"><button type="button" class="btn btn-outline-danger btn-sm w-100" onclick="klinikRemoveItemRow(this)">×</button></div>
   `;
-  const katalogSel = div.querySelector('.ki-katalog');
-  katalogSel?.addEventListener('change', () => {
-    const p = (state.parameterCatalog || [])[Number(katalogSel.value)];
-    if (!p) return;
-    div.querySelector('.ki-nama').value = p.paramNama;
-    div.querySelector('.ki-satuan').value = p.paramSatuan || '';
-    div.querySelector('.ki-harga').value = Number(p.paramHarga) || 0;
-    div.querySelector('.ki-baku').value = p.paramBakuMutu || '';
-    div.dataset.paramId = p.paramSourceId;
-    klinikCalcTotal();
-  });
   div.querySelector('.ki-harga').addEventListener('input', klinikCalcTotal);
   container.appendChild(div);
+}
+
+// Menangani pilihan pada dropdown katalog: isi otomatis atau kosongkan untuk input manual.
+function handleKatalogChange(selectElement) {
+  const rowDiv = selectElement.closest('.klinik-item-row');
+  const namaInput = rowDiv.querySelector('.ki-nama');
+  const satuanInput = rowDiv.querySelector('.ki-satuan');
+  const hargaInput = rowDiv.querySelector('.ki-harga');
+  const bakuInput = rowDiv.querySelector('.ki-baku');
+  const value = selectElement.value;
+
+  if (value === '') {
+    // Manual / Ketik sendiri: kosongkan & biarkan petugas mengisi sendiri.
+    namaInput.value = '';
+    satuanInput.value = '';
+    hargaInput.value = '0';
+    bakuInput.value = '';
+    delete rowDiv.dataset.paramId;
+  } else {
+    const p = (state.parameterCatalog || [])[Number(value)];
+    if (!p) return;
+    namaInput.value = p.paramNama;
+    satuanInput.value = p.paramSatuan || '';
+    hargaInput.value = Number(p.paramHarga) || 0;
+    bakuInput.value = p.paramBakuMutu || '';
+    rowDiv.dataset.paramId = p.paramSourceId;
+  }
+  klinikCalcTotal();
 }
 
 function klinikRemoveItemRow(btn) {
