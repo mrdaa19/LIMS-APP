@@ -170,6 +170,151 @@
         <tbody id="usersBody"></tbody>
       </table></div></div>
     </section>
+
+    <!-- VIEW: KLINIK (RINGKASAN) -->
+    <section id="view-klinik" class="app-view d-none">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h4 class="fw-bold mb-0">Klinik &mdash; Ringkasan Operasional</h4>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-primary btn-sm" onclick="navigate('klinik-permintaan-baru')">+ Permohonan Baru</button>
+          <button class="btn btn-outline-primary btn-sm" onclick="navigate('klinik-pasien')">Data Pasien</button>
+          <button class="btn btn-outline-warning btn-sm" onclick="navigate('klinik-hasil')">Antrean Hasil</button>
+          <button class="btn btn-outline-secondary btn-sm" onclick="navigate('klinik-master')">Master Klinik</button>
+        </div>
+      </div>
+      <div class="row g-3 mb-4" id="klinikStatsCards"></div>
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+          <span>Permohonan Uji Klinik Terbaru</span>
+          <button class="btn btn-outline-secondary btn-sm" onclick="loadKlinik()"><i class="ti ti-refresh" aria-hidden="true"></i> Muat ulang</button>
+        </div>
+        <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+          <thead class="table-light"><tr><th>No. Register</th><th>Tanggal</th><th>Pasien</th><th>Pemeriksaan</th><th>Total</th><th>Status</th><th>Bayar</th><th>Aksi</th></tr></thead>
+          <tbody id="klinikPermintaanBody"></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- VIEW: KLINIK - DATA PASIEN -->
+    <section id="view-klinik-pasien" class="app-view d-none">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali</button>
+          <h4 class="fw-bold mb-0">Data Pasien Klinik</h4>
+        </div>
+        <div class="d-flex gap-2">
+          <input id="klinikPasienSearch" class="form-control form-control-sm" placeholder="Cari nama / No. RM" style="min-width:200px">
+          <button class="btn btn-primary btn-sm" onclick="klinikPasienForm()">+ Pasien</button>
+        </div>
+      </div>
+      <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>No. RM</th><th>Nama</th><th>Umur</th><th>JK</th><th>No. HP</th><th>Wali Pasien</th><th>Aksi</th></tr></thead>
+        <tbody id="klinikPasienBody"></tbody>
+      </table></div></div>
+    </section>
+
+    <!-- VIEW: KLINIK - PERMOHONAN BARU -->
+    <section id="view-klinik-permintaan-baru" class="app-view d-none">
+      <div class="mb-3">
+        <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali</button>
+        <h4 class="fw-bold mb-0">Tambah Permohonan Uji Klinik</h4>
+      </div>
+      <form id="klinikForm" class="card border-0 shadow-sm p-3 p-md-4">
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-md-6">
+            <label class="form-label small fw-semibold" for="klinikPasienSelect">Pasien *</label>
+            <div class="input-group">
+              <select id="klinikPasienSelect" name="permintaanPasienId" class="form-select" required></select>
+              <button type="button" class="btn btn-outline-primary" onclick="klinikPasienForm()">+ Baru</button>
+            </div>
+          </div>
+          <div class="col-6 col-md-3"><label class="form-label small fw-semibold">No. HP Pasien</label><input name="permintaanNoHpPasien" class="form-control"></div>
+          <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Tgl. Sampling</label><input type="date" name="permintaanTglSampling" class="form-control"></div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold" for="klinikDokterSelect">Dokter Pengirim</label>
+            <select id="klinikDokterSelect" class="form-select" onchange="document.querySelector('[name=permintaanDokterId]').value=this.value"></select>
+            <input type="hidden" name="permintaanDokterId">
+            <input name="permintaanDokterNama" class="form-control form-control-sm mt-1" placeholder="Atau tulis nama dokter">
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold" for="klinikLokasiSelect">Lokasi Pengambilan Sampel</label>
+            <select id="klinikLokasiSelect" class="form-select" onchange="document.querySelector('[name=permintaanLokasiId]').value=this.value;document.querySelector('[name=permintaanLokasiNama]').value=this.selectedOptions[0]?.text||''"></select>
+            <input type="hidden" name="permintaanLokasiId">
+            <input type="hidden" name="permintaanLokasiNama">
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold" for="klinikTindakanSelect">Tindakan Medis Khusus</label>
+            <select id="klinikTindakanSelect" name="permintaanTindakanId" class="form-select"></select>
+          </div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Jenis Spesimen</label><input name="permintaanJenisSpesimen" class="form-control" placeholder="Darah, Urine, ..."></div>
+          <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Volume Spesimen</label><input name="permintaanVolumeSpesimen" class="form-control" placeholder="5 mL"></div>
+          <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Petugas Registrasi</label><select name="permintaanPetugasRegistrasiId" class="form-select" id="klinikPetugasRegistrasi"></select></div>
+          <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Petugas Penerima Spesimen</label><select name="permintaanPetugasPenerimaId" class="form-select" id="klinikPetugasPenerima"></select></div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-12 col-md-6"><label class="form-label small fw-semibold">Diagnosa</label><textarea name="permintaanDiagnosa" class="form-control" rows="2" placeholder="Diagnosa / indikasi klinis"></textarea></div>
+          <div class="col-12 col-md-6"><label class="form-label small fw-semibold">Catatan</label><textarea name="permintaanCatatan" class="form-control" rows="2" placeholder="Catatan tambahan (opsional)"></textarea></div>
+        </div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h6 class="fw-bold mb-0">Pemeriksaan yang Diminta</h6>
+          <button type="button" class="btn btn-outline-success btn-sm" onclick="klinikAddItemRow()">+ Tambah Baris Pemeriksaan</button>
+        </div>
+        <div id="klinikItemsContainer"></div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 border-top pt-3 mt-3">
+          <h5 class="mb-0">Estimasi Total: <span id="klinikTotalText" class="text-primary fw-bold">Rp 0</span></h5>
+          <button type="submit" class="btn btn-primary">Simpan Permohonan</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- VIEW: KLINIK - MASTER DATA -->
+    <section id="view-klinik-master" class="app-view d-none">
+      <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali</button>
+          <h4 class="fw-bold mb-0">Master Data Klinik</h4>
+        </div>
+      </div>
+      <div class="row g-3">
+        <div class="col-12 col-lg-4">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">Dokter Pengirim <button class="btn btn-primary btn-sm" onclick="klinikMasterForm('dokter')">+</button></div>
+            <ul class="list-group list-group-flush small" id="klinikMasterDokter"></ul>
+          </div>
+        </div>
+        <div class="col-12 col-lg-4">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">Tindakan Medis Khusus <button class="btn btn-primary btn-sm" onclick="klinikMasterForm('tindakan')">+</button></div>
+            <ul class="list-group list-group-flush small" id="klinikMasterTindakan"></ul>
+          </div>
+        </div>
+        <div class="col-12 col-lg-4">
+          <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">Lokasi Pengambilan Sampel <button class="btn btn-primary btn-sm" onclick="klinikMasterForm('lokasi')">+</button></div>
+            <ul class="list-group list-group-flush small" id="klinikMasterLokasi"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW: KLINIK - INPUT HASIL -->
+    <section id="view-klinik-hasil" class="app-view d-none">
+      <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali</button>
+          <h4 class="fw-bold mb-0">Antrean Pemeriksaan Klinik</h4>
+        </div>
+      </div>
+      <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>No. Register</th><th>Pasien</th><th>Progres</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody id="klinikHasilQueueBody"></tbody>
+      </table></div></div>
+    </section>
+
   </main>
 </div>
 
@@ -205,8 +350,20 @@
   </form></div>
 </div>
 
+<!-- MODAL: INPUT HASIL PEMERIKSAAN KLINIK -->
+<div class="modal fade" id="klinikHasilModal" tabindex="-1" aria-labelledby="klinikHasilModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="klinikHasilModalTitle">Input Hasil Pemeriksaan Klinik</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+    <div class="modal-body"><div class="table-responsive"><table class="table table-bordered table-sm align-middle">
+      <thead class="table-light"><tr><th>Pemeriksaan</th><th>Satuan</th><th>Metode</th><th>Hasil *</th></tr></thead>
+      <tbody id="klinikHasilFormBody"></tbody>
+    </table></div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="klinikSaveHasil(false)">Simpan Draft</button><button type="button" class="btn btn-success" onclick="klinikSaveHasil(true)">Finalisasi</button></div>
+  </div></div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="assets/js/app.js?v=route-persistence-20261213"></script>
+<script src="assets/js/app.js?v=klinik-20261215"></script>
 <script>
   (() => {
     const sidebar = document.getElementById('appSidebar');

@@ -46,6 +46,31 @@ Both PDO drivers are declared in `composer.json` so Railway's PHP/Nixpacks
 builder installs them. Keep them enabled when switching `DB_CONNECTION` between
 PostgreSQL and MySQL.
 
+## Klinik
+
+Modul Klinik menambahkan alur permohonan uji berbasis pasien (dengan data wali
+pasien), master dokter/tindakan/lokasi sampel, serta pencatatan hasil
+pemeriksaan. Rancangan lengkap ada di `docs/RANCANGAN_KLINIK.md`.
+
+Sebelum menggunakan modul Klinik, jalankan migrasi yang sesuai:
+
+- PostgreSQL: `database/migrations/20261215_create_klinik.pgsql.sql`
+- MySQL: `database/migrations/20261215_create_klinik.mysql.sql`
+
+Atau, setelah deploy, login dengan akun ber-akses **Master Parameter** dan
+jalankan dari console browser:
+
+```js
+fetch('api/migrate_klinik.php', { method: 'POST' })
+  .then(response => response.json())
+  .then(console.log);
+```
+
+Migrasi membuat tabel-tabel `klinik_*` dan mendaftarkan modul **Klinik** di
+daftar modul. Migrasi idempotent (aman dijalankan berulang). Setelah itu berikan
+hak akses modul **Klinik** ke pengguna yang terkait melalui halaman
+**Manajemen Pengguna**.
+
 Login uses a PHP session with `HttpOnly` and `SameSite=Lax` cookies. Sessions
 expire after 60 minutes without activity; requests from an active session
 refresh the idle timeout.

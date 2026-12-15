@@ -36,7 +36,8 @@ async function init() {
   if (state.modules.length) {
     const savedRoute = sessionStorage.getItem('lims-active-route');
     const canOpenSavedRoute = state.modules.some(m => m.modUrl === savedRoute)
-      || (savedRoute === 'parameter-katalog' && state.modules.some(m => m.modUrl === 'master-parameter'));
+      || (savedRoute === 'parameter-katalog' && state.modules.some(m => m.modUrl === 'master-parameter'))
+      || (String(savedRoute).startsWith('klinik') && state.modules.some(m => m.modUrl === 'klinik'));
     navigate(canOpenSavedRoute ? savedRoute : state.modules[0].modUrl);
   }
 }
@@ -52,7 +53,8 @@ function navigate(route, el = null) {
   const target = document.getElementById('view-' + route);
   if (target) target.classList.remove('d-none');
   if (target) sessionStorage.setItem('lims-active-route', route);
-  const menuRoute = route === 'parameter-katalog' ? 'master-parameter' : route;
+  const menuRoute = route === 'parameter-katalog' ? 'master-parameter'
+    : (String(route).startsWith('klinik') ? 'klinik' : route);
   const activeLink = el || [...document.querySelectorAll('#sidebarMenu .nav-link')].find(a => a.dataset.route === menuRoute);
   if (activeLink) {
     document.querySelectorAll('#sidebarMenu .nav-link').forEach(a => a.classList.remove('active'));
@@ -65,6 +67,11 @@ function navigate(route, el = null) {
   if (route === 'antrean-pengujian') loadLabQueue();
   if (route === 'pembayaran-lhu') loadBilling();
   if (route === 'manajemen-user') loadUsers();
+  if (route === 'klinik') loadKlinik();
+  if (route === 'klinik-pasien') loadKlinikPasien();
+  if (route === 'klinik-permintaan-baru') klinikInitForm();
+  if (route === 'klinik-master') loadKlinikMaster();
+  if (route === 'klinik-hasil') loadKlinikHasilQueue();
 }
 
 async function loadDashboard() {
@@ -464,5 +471,360 @@ async function deleteUser(id) {
   const res = await api(`api/users.php?id=${id}`, { method: 'DELETE' });
   if (res.success) loadUsers(); else alert(res.message);
 }
+
+// =================== MODUL KLINIK ===================
+const klinikStatusBadge = {
+  0: '<span class="badge bg-secondary">Draft</span>',
+  1: '<span class="badge bg-primary">Diajukan</span>',
+  2: '<span class="badge bg-warning text-dark">Diproses</span>',
+  3: '<span class="badge bg-success">Selesai</span>'
+};
+
+function klinikUmurText(p) {
+  if (!p) return '-';
+  const parts = [];
+  if (Number(p.pasienUmurTahun)) parts.push(`${p.pasienUmurTahun} th`);
+  if (Number(p.pasienUmurBulan)) parts.push(`${p.pasienUmurBulan} bl`);
+  if (Number(p.pasienUmurHari)) parts.push(`${p.pasienUmurHari} hr`);
+  return parts.join(' ') || '-';
+}
+
+async function loadKlinik() {
+  const [st, list] = await Promise.all([api('api/klinik.php?type=stats'), api('api/klinik.php?type=permintaan')]);
+  if (st.success) {
+    const map = Object.fromEntries((st.data.byStatus || []).map(x => [x.permintaanStatus, x.total]));
+    document.getElementById('klinikStatsCards').innerHTML = `
+      <div class="col-md-3"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Total Permohonan</small><h3 class="fw-bold text-primary mb-0">${st.data.totalPermintaan || 0}</h3></div></div>
+      <div class="col-md-3"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Total Pasien</small><h3 class="fw-bold text-info mb-0">${st.data.totalPasien || 0}</h3></div></div>
+      <div class="col-md-3"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Diproses</small><h3 class="fw-bold text-warning mb-0">${map[2] || 0}</h3></div></div>
+      <div class="col-md-3"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Pendapatan Lunas</small><h4 class="fw-bold mb-0">${rp(st.data.totalPaidRevenue)}</h4></div></div>
+    `;
+  }
+  document.getElementById('klinikPermintaanBody').innerHTML = (list.data || []).map(o => `
+    <tr>
+      <td class="fw-semibold">${escapeHtml(o.permintaanNoRegister || '-')}</td>
+      <td>${String(o.permintaanTgl || '').substring(0, 10)}</td>
+      <td>${escapeHtml(o.pasienNama)}<br><small class="text-muted">RM: ${escapeHtml(o.pasienNoRm || '-')}</small></td>
+      <td>${o.jumlahPemeriksaan} pemeriksaan</td>
+      <td>${rp(o.totalBiaya)}</td>
+      <td>${klinikStatusBadge[o.permintaanStatus] || '-'}</td>
+      <td>${o.permintaanPaymentStatus == 1 ? '<span class="badge bg-success">Lunas</span>' : '<span class="badge bg-danger">Belum</span>'}</td>
+      <td class="text-nowrap">
+        <button class="btn btn-outline-primary btn-sm" onclick="klinikPreview(${o.permintaanId})">Detail</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="8" class="text-center text-muted py-3">Belum ada permohonan klinik.</td></tr>';
+}
+
+// ---- Pasien ----
+async function loadKlinikPasien() {
+  const q = document.getElementById('klinikPasienSearch')?.value?.trim() || '';
+  const res = await api('api/klinik.php?type=pasien' + (q ? `&q=${encodeURIComponent(q)}` : ''));
+  if (!res.success) { alert(res.message); return; }
+  state.klinikPasien = res.data || [];
+  document.getElementById('klinikPasienBody').innerHTML = state.klinikPasien.map(p => `
+    <tr>
+      <td>${escapeHtml(p.pasienNoRm || '-')}</td>
+      <td class="fw-semibold">${escapeHtml(p.pasienNama)}</td>
+      <td>${klinikUmurText(p)}</td>
+      <td>${escapeHtml(p.pasienJenisKelamin || '-')}</td>
+      <td>${escapeHtml(p.pasienNoHp || '-')}</td>
+      <td>${p.pasienWaliNama ? `${escapeHtml(p.pasienWaliNama)} <small class="text-muted">(${escapeHtml(p.pasienWaliHubungan || '-')})</small>` : '-'}</td>
+      <td class="text-nowrap">
+        <button class="btn btn-outline-primary btn-sm" onclick="klinikPasienForm(${p.pasienId})">Edit</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="klinikPasienDelete(${p.pasienId})">Hapus</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="text-center text-muted py-3">Belum ada data pasien.</td></tr>';
+}
+
+function klinikPasienForm(id = 0) {
+  const pasien = id ? (state.klinikPasien || []).find(p => Number(p.pasienId) === Number(id)) : null;
+  const modal = new bootstrap.Modal(document.getElementById('dynamicModal'));
+  document.getElementById('dynamicModalTitle').textContent = pasien ? 'Edit Pasien' : 'Tambah Pasien Klinik';
+  document.getElementById('dynamicModalBody').innerHTML = `
+    <div class="row g-2 mb-2">
+      <div class="col-8"><label class="form-label small">Nama Pasien *</label><input name="pasienNama" class="form-control" value="${escapeHtml(pasien?.pasienNama || '')}" required></div>
+      <div class="col-4"><label class="form-label small">No. RM</label><input name="pasienNoRm" class="form-control" value="${escapeHtml(pasien?.pasienNoRm || '')}"></div>
+    </div>
+    <div class="row g-2 mb-2">
+      <div class="col-4"><label class="form-label small">Tgl. Lahir</label><input type="date" name="pasienTglLahir" class="form-control" value="${escapeHtml(pasien?.pasienTglLahir || '')}"></div>
+      <div class="col-2"><label class="form-label small">Umur (Th)</label><input type="number" min="0" name="pasienUmurTahun" class="form-control" value="${Number(pasien?.pasienUmurTahun) || 0}"></div>
+      <div class="col-2"><label class="form-label small">Bulan</label><input type="number" min="0" name="pasienUmurBulan" class="form-control" value="${Number(pasien?.pasienUmurBulan) || 0}"></div>
+      <div class="col-2"><label class="form-label small">Hari</label><input type="number" min="0" name="pasienUmurHari" class="form-control" value="${Number(pasien?.pasienUmurHari) || 0}"></div>
+      <div class="col-2"><label class="form-label small">JK</label><select name="pasienJenisKelamin" class="form-select"><option value="">-</option><option value="L" ${pasien?.pasienJenisKelamin === 'L' ? 'selected' : ''}>L</option><option value="P" ${pasien?.pasienJenisKelamin === 'P' ? 'selected' : ''}>P</option></select></div>
+    </div>
+    <div class="row g-2 mb-2">
+      <div class="col-8"><label class="form-label small">Alamat</label><input name="pasienAlamat" class="form-control" value="${escapeHtml(pasien?.pasienAlamat || '')}"></div>
+      <div class="col-4"><label class="form-label small">No. HP</label><input name="pasienNoHp" class="form-control" value="${escapeHtml(pasien?.pasienNoHp || '')}"></div>
+    </div>
+    <div class="border rounded p-2 mb-1 bg-light">
+      <div class="small fw-semibold mb-1">Wali Pasien <span class="text-muted">(untuk anak / lanjut usia)</span></div>
+      <div class="row g-2">
+        <div class="col-5"><input name="pasienWaliNama" class="form-control form-control-sm" placeholder="Nama wali" value="${escapeHtml(pasien?.pasienWaliNama || '')}"></div>
+        <div class="col-3"><input name="pasienWaliHubungan" class="form-control form-control-sm" placeholder="Hubungan" value="${escapeHtml(pasien?.pasienWaliHubungan || '')}"></div>
+        <div class="col-4"><input name="pasienWaliNoHp" class="form-control form-control-sm" placeholder="No. HP wali" value="${escapeHtml(pasien?.pasienWaliNoHp || '')}"></div>
+      </div>
+    </div>
+  `;
+  document.getElementById('dynamicForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const payload = Object.fromEntries(new FormData(e.target));
+    const url = id ? `api/klinik.php?type=pasien&id=${id}` : 'api/klinik.php?type=pasien';
+    const res = await api(url, { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+    if (res.success) {
+      modal.hide();
+      if (document.getElementById('view-klinik-pasien').classList.contains('d-none') === false) loadKlinikPasien();
+      if (state.klinikMaster) loadKlinikMaster();
+      klinikRefreshPasienSelect(res.data?.pasienId);
+    } else alert(res.message);
+  };
+  modal.show();
+}
+
+async function klinikPasienDelete(id) {
+  if (!confirm('Nonaktifkan pasien ini? Data riwayat permohonan tetap tersimpan.')) return;
+  const res = await api(`api/klinik.php?type=pasien&id=${id}`, { method: 'DELETE' });
+  if (res.success) loadKlinikPasien(); else alert(res.message);
+}
+
+// ---- Master ----
+async function loadKlinikMaster() {
+  const res = await api('api/klinik.php?type=master');
+  if (!res.success) { alert(res.message); return; }
+  state.klinikMaster = res.data;
+  const render = (elId, items, entity, nameKey, extra) => {
+    document.getElementById(elId).innerHTML = items.map(it => `
+      <li class="list-group-item d-flex justify-content-between align-items-center">
+        <span>${escapeHtml(it[nameKey])}${extra(it) ? ` <small class="text-muted">${escapeHtml(extra(it))}</small>` : ''}</span>
+        <span class="text-nowrap">
+          <button class="btn btn-outline-primary btn-sm py-0" onclick="klinikMasterForm('${entity}', ${it[entity === 'dokter' ? 'dokterId' : entity === 'tindakan' ? 'tindakanId' : 'lokasiId']})">Edit</button>
+          <button class="btn btn-outline-danger btn-sm py-0" onclick="klinikMasterDelete('${entity}', ${it[entity === 'dokter' ? 'dokterId' : entity === 'tindakan' ? 'tindakanId' : 'lokasiId']})">×</button>
+        </span>
+      </li>
+    `).join('') || '<li class="list-group-item text-muted">Belum ada data.</li>';
+  };
+  render('klinikMasterDokter', res.data.dokter, 'dokter', 'dokterNama', it => it.dokterSpesialisasi);
+  render('klinikMasterTindakan', res.data.tindakan, 'tindakan', 'tindakanNama', it => it.tindakanKeterangan);
+  render('klinikMasterLokasi', res.data.lokasi, 'lokasi', 'lokasiNama', it => it.lokasiKeterangan);
+}
+
+function klinikMasterForm(entity, id = 0) {
+  const cfg = {
+    dokter: { title: 'Dokter Pengirim', items: state.klinikMaster?.dokter || [], pk: 'dokterId', name: 'dokterNama', fields: [['dokterNama', 'Nama Dokter'], ['dokterSpesialisasi', 'Spesialisasi'], ['dokterNoHp', 'No. HP']] },
+    tindakan: { title: 'Tindakan Medis Khusus', items: state.klinikMaster?.tindakan || [], pk: 'tindakanId', name: 'tindakanNama', fields: [['tindakanNama', 'Nama Tindakan'], ['tindakanKeterangan', 'Keterangan']] },
+    lokasi: { title: 'Lokasi Pengambilan Sampel', items: state.klinikMaster?.lokasi || [], pk: 'lokasiId', name: 'lokasiNama', fields: [['lokasiNama', 'Nama Lokasi'], ['lokasiKeterangan', 'Keterangan']] }
+  }[entity];
+  if (!cfg) return;
+  const item = id ? cfg.items.find(x => Number(x[cfg.pk]) === Number(id)) : null;
+  const modal = new bootstrap.Modal(document.getElementById('dynamicModal'));
+  document.getElementById('dynamicModalTitle').textContent = (item ? 'Edit ' : 'Tambah ') + cfg.title;
+  document.getElementById('dynamicModalBody').innerHTML = cfg.fields.map(([name, label]) => `
+    <div class="mb-2"><label class="form-label small">${label}</label>
+    <input name="${name}" class="form-control" value="${escapeHtml(item?.[name] || '')}" ${name === cfg.name ? 'required' : ''}></div>
+  `).join('');
+  document.getElementById('dynamicForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const payload = Object.fromEntries(new FormData(e.target));
+    const url = `api/klinik.php?type=master&entity=${entity}` + (id ? `&id=${id}` : '');
+    const res = await api(url, { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
+    if (res.success) { modal.hide(); loadKlinikMaster(); } else alert(res.message);
+  };
+  modal.show();
+}
+
+async function klinikMasterDelete(entity, id) {
+  if (!confirm('Nonaktifkan data master ini?')) return;
+  const res = await api(`api/klinik.php?type=master&entity=${entity}&id=${id}`, { method: 'DELETE' });
+  if (res.success) loadKlinikMaster(); else alert(res.message);
+}
+
+// ---- Permohonan Baru ----
+async function klinikInitForm() {
+  const [res, cat] = await Promise.all([api('api/klinik.php?type=master'), api('api/master.php?type=parameter-katalog')]);
+  if (!res.success) { alert(res.message); return; }
+  state.klinikMaster = res.data;
+  state.parameterCatalog = cat.success ? (cat.data || []) : [];
+  klinikFillPasienSelect();
+  klinikFillSelect('klinikDokterSelect', res.data.dokter, 'dokter', '');
+  klinikFillSelect('klinikLokasiSelect', res.data.lokasi, 'lokasi', '');
+  klinikFillSelect('klinikTindakanSelect', res.data.tindakan, 'tindakan', '');
+  const petugasOpts = (res.data.petugas || []).map(u => `<option value="${u.userId}">${escapeHtml(u.userName)}</option>`).join('');
+  document.getElementById('klinikPetugasRegistrasi').innerHTML = `<option value="">-</option>${petugasOpts}`;
+  document.getElementById('klinikPetugasPenerima').innerHTML = `<option value="">-</option>${petugasOpts}`;
+  const container = document.getElementById('klinikItemsContainer');
+  container.innerHTML = '';
+  klinikAddItemRow();
+  klinikAddItemRow();
+}
+
+function klinikFillSelect(elId, items, entity, placeholder) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.innerHTML = `<option value="">${placeholder || '- Pilih -'}</option>` + (items || []).map(it => {
+    const name = it[`${entity}Nama`] || it[`${entity}Keterangan`];
+    const val = it[`${entity}Id`];
+    return `<option value="${val}">${escapeHtml(name)}</option>`;
+  }).join('');
+}
+
+async function klinikFillPasienSelect(selectedId = 0) {
+  const res = await api('api/klinik.php?type=pasien');
+  const el = document.getElementById('klinikPasienSelect');
+  if (!el) return;
+  state.klinikPasien = res.data || [];
+  el.innerHTML = '<option value="">- Pilih Pasien -</option>' + state.klinikPasien.map(p =>
+    `<option value="${p.pasienId}" ${Number(selectedId) === Number(p.pasienId) ? 'selected' : ''}>${escapeHtml(p.pasienNama)} (RM: ${escapeHtml(p.pasienNoRm || '-')})</option>`
+  ).join('');
+}
+
+function klinikRefreshPasienSelect(selectedId = 0) {
+  if (document.getElementById('klinikPasienSelect')) klinikFillPasienSelect(selectedId);
+}
+
+function klinikAddItemRow() {
+  const container = document.getElementById('klinikItemsContainer');
+  const catalog = state.parameterCatalog || [];
+  const options = catalog.map((p, i) => `<option value="${i}">${escapeHtml(p.paramNama)} (${rp(p.paramHarga)})</option>`).join('');
+  const div = document.createElement('div');
+  div.className = 'klinik-item-row row g-2 align-items-end mb-2 border rounded p-2 bg-light';
+  div.innerHTML = `
+    <div class="col-12 col-md-4"><label class="form-label small mb-0">Pilih dari Katalog</label>
+      <select class="form-select form-select-sm ki-katalog"><option value="">- Manual / Ketik sendiri -</option>${options}</select></div>
+    <div class="col-12 col-md-4"><label class="form-label small mb-0">Nama Pemeriksaan *</label><input class="form-control form-control-sm ki-nama" required></div>
+    <div class="col-6 col-md-1"><label class="form-label small mb-0">Satuan</label><input class="form-control form-control-sm ki-satuan"></div>
+    <div class="col-6 col-md-1"><label class="form-label small mb-0">Tarif</label><input type="number" min="0" class="form-control form-control-sm ki-harga" value="0"></div>
+    <div class="col-6 col-md-1"><label class="form-label small mb-0">Baku Mutu</label><input class="form-control form-control-sm ki-baku"></div>
+    <div class="col-6 col-md-1 text-end"><button type="button" class="btn btn-outline-danger btn-sm w-100" onclick="klinikRemoveItemRow(this)">×</button></div>
+  `;
+  const katalogSel = div.querySelector('.ki-katalog');
+  katalogSel?.addEventListener('change', () => {
+    const p = (state.parameterCatalog || [])[Number(katalogSel.value)];
+    if (!p) return;
+    div.querySelector('.ki-nama').value = p.paramNama;
+    div.querySelector('.ki-satuan').value = p.paramSatuan || '';
+    div.querySelector('.ki-harga').value = Number(p.paramHarga) || 0;
+    div.querySelector('.ki-baku').value = p.paramBakuMutu || '';
+    div.dataset.paramId = p.paramSourceId;
+    klinikCalcTotal();
+  });
+  div.querySelector('.ki-harga').addEventListener('input', klinikCalcTotal);
+  container.appendChild(div);
+}
+
+function klinikRemoveItemRow(btn) {
+  btn.closest('.klinik-item-row').remove();
+  klinikCalcTotal();
+}
+
+function klinikCalcTotal() {
+  let total = 0;
+  document.querySelectorAll('.klinik-item-row').forEach(row => {
+    total += Number(row.querySelector('.ki-harga')?.value || 0);
+  });
+  const el = document.getElementById('klinikTotalText');
+  if (el) el.textContent = rp(total);
+}
+
+document.getElementById('klinikForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(e.target));
+  const items = [...document.querySelectorAll('.klinik-item-row')].map(row => ({
+    detailParamId: row.dataset.paramId || null,
+    detailNamaPemeriksaan: row.querySelector('.ki-nama').value,
+    detailSatuan: row.querySelector('.ki-satuan').value,
+    detailHarga: row.querySelector('.ki-harga').value,
+    detailBakuMutu: row.querySelector('.ki-baku').value
+  })).filter(it => it.detailNamaPemeriksaan.trim() !== '');
+  if (!items.length) { alert('Tambahkan minimal satu pemeriksaan.'); return; }
+  fd.items = items;
+  const res = await api('api/klinik.php?type=permintaan', { method: 'POST', body: JSON.stringify(fd) });
+  alert(res.message);
+  if (res.success) { e.target.reset(); navigate('klinik'); }
+});
+
+// ---- Hasil Pemeriksaan ----
+async function loadKlinikHasilQueue() {
+  const res = await api('api/klinik.php?type=permintaan');
+  document.getElementById('klinikHasilQueueBody').innerHTML = (res.data || []).map(r => `
+    <tr>
+      <td class="fw-semibold">${escapeHtml(r.permintaanNoRegister || '-')}</td>
+      <td>${escapeHtml(r.pasienNama)}</td>
+      <td>${r.finalPemeriksaan || 0}/${r.jumlahPemeriksaan || 0} Final</td>
+      <td>${klinikStatusBadge[r.permintaanStatus] || '-'}</td>
+      <td><button class="btn btn-primary btn-sm" onclick="klinikOpenHasil(${r.permintaanId})">Input Hasil</button></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada antrean.</td></tr>';
+}
+
+async function klinikOpenHasil(id) {
+  state.activeKlinikId = id;
+  const res = await api(`api/klinik.php?type=permintaan&id=${id}`);
+  if (!res.success) { alert(res.message); return; }
+  document.getElementById('klinikHasilModalTitle').textContent = 'Input Hasil - ' + (res.data.permintaanNoRegister || '');
+  document.getElementById('klinikHasilFormBody').innerHTML = (res.data.details || []).map(d => `
+    <tr data-detail-id="${d.detailId}">
+      <td>${escapeHtml(d.detailNamaPemeriksaan)}</td>
+      <td>${escapeHtml(d.detailSatuan || '-')}</td>
+      <td><input class="form-control form-control-sm kh-metode" value="${escapeHtml(d.detailMetodeHasil || d.detailMetode || '')}"></td>
+      <td><input class="form-control form-control-sm kh-nilai" value="${escapeHtml(d.detailHasil || '')}"></td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" class="text-muted">Tidak ada pemeriksaan.</td></tr>';
+  new bootstrap.Modal(document.getElementById('klinikHasilModal')).show();
+}
+
+async function klinikSaveHasil(finalizeOrder) {
+  const results = [...document.querySelectorAll('#klinikHasilFormBody tr')].map(tr => ({
+    detailId: Number(tr.dataset.detailId),
+    detailMetodeHasil: tr.querySelector('.kh-metode')?.value || '',
+    detailHasil: tr.querySelector('.kh-nilai')?.value || ''
+  })).filter(r => r.detailId);
+  const res = await api(`api/klinik.php?type=permintaan&action=hasil&id=${state.activeKlinikId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ finalizeOrder, results })
+  });
+  alert(res.message);
+  if (res.success) {
+    bootstrap.Modal.getInstance(document.getElementById('klinikHasilModal')).hide();
+    loadKlinikHasilQueue();
+  }
+}
+
+async function klinikPreview(id) {
+  const res = await api(`api/klinik.php?type=permintaan&id=${id}`);
+  if (!res.success) { alert(res.message); return; }
+  const o = res.data;
+  document.getElementById('printArea').innerHTML = `
+    <div class="p-3">
+      <div class="text-center border-bottom pb-2 mb-3">
+        <h4 class="fw-bold mb-0">FORMULIR PERMOHONAN UJI KLINIK</h4>
+        <small>No. Register: ${escapeHtml(o.permintaanNoRegister || '-')}</small>
+      </div>
+      <table class="table table-borderless table-sm small mb-3">
+        <tr><td width="160">Nama Pasien</td><td>: <strong>${escapeHtml(o.pasienNama)}</strong></td><td width="160">No. RM</td><td>: ${escapeHtml(o.pasienNoRm || '-')}</td></tr>
+        <tr><td>Umur</td><td>: ${klinikUmurText(o)}</td><td>Jenis Kelamin</td><td>: ${escapeHtml(o.pasienJenisKelamin || '-')}</td></tr>
+        <tr><td>Wali Pasien</td><td>: ${escapeHtml(o.pasienWaliNama || '-')} ${o.pasienWaliHubungan ? `(${escapeHtml(o.pasienWaliHubungan)})` : ''}</td><td>Tanggal</td><td>: ${String(o.permintaanTgl || '').substring(0, 10)}</td></tr>
+        <tr><td>Dokter Pengirim</td><td>: ${escapeHtml(o.permintaanDokterNama || '-')}</td><td>Lokasi Sampel</td><td>: ${escapeHtml(o.permintaanLokasiNama || '-')}</td></tr>
+        <tr><td>Jenis Spesimen</td><td>: ${escapeHtml(o.permintaanJenisSpesimen || '-')}</td><td>Volume</td><td>: ${escapeHtml(o.permintaanVolumeSpesimen || '-')}</td></tr>
+        <tr><td>Diagnosa</td><td colspan="3">: ${escapeHtml(o.permintaanDiagnosa || '-')}</td></tr>
+      </table>
+      <table class="table table-bordered table-sm small">
+        <thead class="table-light"><tr><th>No</th><th>Pemeriksaan</th><th>Satuan</th><th>Baku Mutu</th><th>Hasil</th><th>Tarif</th></tr></thead>
+        <tbody>${(o.details || []).map((d, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(d.detailNamaPemeriksaan)}</td><td>${escapeHtml(d.detailSatuan || '-')}</td><td>${escapeHtml(d.detailBakuMutu || '-')}</td><td class="fw-bold">${escapeHtml(d.detailHasil || '-')}</td><td>${rp(d.detailHarga)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><th colspan="5" class="text-end">Total</th><th>${rp(o.totalBiaya)}</th></tr></tfoot>
+      </table>
+      <div class="text-end mt-4 small">
+        <p class="mb-5">Petugas Registrasi,</p>
+        <strong>${escapeHtml(o.namaPetugasRegistrasi || '-')}</strong>
+      </div>
+    </div>
+  `;
+  new bootstrap.Modal(document.getElementById('lhuModal')).show();
+}
+
+document.getElementById('klinikPasienSearch')?.addEventListener('input', () => {
+  clearTimeout(state.klinikSearchTimer);
+  state.klinikSearchTimer = setTimeout(loadKlinikPasien, 350);
+});
 
 init();
