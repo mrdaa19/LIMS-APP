@@ -301,9 +301,25 @@
       </div>
     </section>
 
-    <!-- VIEW: KLINIK - INPUT HASIL -->
-    <section id="view-klinik-hasil" class="app-view d-none">
+    <!-- VIEW: KLINIK - DETAIL PASIEN (REKAM MEDIS) -->
+    <section id="view-klinik-pasien-detail" class="app-view d-none">
       <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik-pasien')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali ke Data Pasien</button>
+          <h4 class="fw-bold mb-0">Rekam Medis Klinik</h4>
+        </div>
+        <div class="d-flex gap-2">
+          <button class="btn btn-outline-primary btn-sm" id="klinikDetailPrintBtn" onclick="klinikPrintLabel()"><i class="ti ti-printer" aria-hidden="true"></i> Cetak Label Sampel</button>
+          <button class="btn btn-primary btn-sm" onclick="navigate('klinik-permintaan-baru')">+ Permohonan Baru</button>
+        </div>
+      </div>
+      <div class="card border-0 shadow-sm mb-3"><div class="card-body" id="klinikDetailPasien"></div></div>
+      <h6 class="fw-bold">Riwayat Permohonan &amp; Pemeriksaan</h6>
+      <div id="klinikDetailRiwayat"></div>
+    </section>
+
+    <!-- VIEW: KLINIK - INPUT HASIL -->
+    <section id="view-klinik-hasil" class="app-view d-none">      <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
           <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali</button>
           <h4 class="fw-bold mb-0">Antrean Pemeriksaan Klinik</h4>
@@ -363,7 +379,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="assets/js/app.js?v=klinik-20261216"></script>
+<script src="assets/js/app.js?v=klinik-20261216b"></script>
 <script>
   (() => {
     const sidebar = document.getElementById('appSidebar');

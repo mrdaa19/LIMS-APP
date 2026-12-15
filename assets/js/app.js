@@ -34,7 +34,9 @@ async function init() {
   `).join('');
 
   if (state.modules.length) {
-    const savedRoute = sessionStorage.getItem('lims-active-route');
+    let savedRoute = sessionStorage.getItem('lims-active-route');
+    // Rute detail yang butuh data tidak boleh dibuka langsung saat refresh.
+    if (savedRoute === 'klinik-pasien-detail') savedRoute = 'klinik-pasien';
     const canOpenSavedRoute = state.modules.some(m => m.modUrl === savedRoute)
       || (savedRoute === 'parameter-katalog' && state.modules.some(m => m.modUrl === 'master-parameter'))
       || (String(savedRoute).startsWith('klinik') && state.modules.some(m => m.modUrl === 'klinik'));
@@ -69,6 +71,7 @@ function navigate(route, el = null) {
   if (route === 'manajemen-user') loadUsers();
   if (route === 'klinik') loadKlinik();
   if (route === 'klinik-pasien') loadKlinikPasien();
+  if (route === 'klinik-pasien-detail') { /* diisi oleh klinikPasienDetail */ }
   if (route === 'klinik-permintaan-baru') klinikInitForm();
   if (route === 'klinik-master') loadKlinikMaster();
   if (route === 'klinik-hasil') loadKlinikHasilQueue();
@@ -563,6 +566,7 @@ async function loadKlinikPasien() {
       <td>${escapeHtml(p.pasienNoHp || '-')}</td>
       <td>${p.pasienWaliNama ? `${escapeHtml(p.pasienWaliNama)} <small class="text-muted">(${escapeHtml(p.pasienWaliHubungan || '-')})</small>` : '-'}</td>
       <td class="text-nowrap">
+        <button class="btn btn-outline-secondary btn-sm" onclick="klinikPasienDetail(${p.pasienId})">Riwayat</button>
         <button class="btn btn-outline-primary btn-sm" onclick="klinikPasienForm(${p.pasienId})">Edit</button>
         <button class="btn btn-outline-danger btn-sm" onclick="klinikPasienDelete(${p.pasienId})">Hapus</button>
       </td>
@@ -859,5 +863,73 @@ document.getElementById('klinikPasienSearch')?.addEventListener('input', () => {
   clearTimeout(state.klinikSearchTimer);
   state.klinikSearchTimer = setTimeout(loadKlinikPasien, 350);
 });
+
+// ---- Detail Pasien (Rekam Medis) ----
+async function klinikPasienDetail(pasienId) {
+  const res = await api(`api/klinik.php?type=riwayat&id=${pasienId}`);
+  if (!res.success) { alert(res.message); return; }
+  state.klinikDetail = res.data;
+  const p = res.data.pasien;
+  document.getElementById('klinikDetailPasien').innerHTML = `
+    <div class="row g-2 small">
+      <div class="col-12 col-md-4"><span class="text-muted">Nama</span><div class="fw-bold">${escapeHtml(p.pasienNama)}</div></div>
+      <div class="col-6 col-md-2"><span class="text-muted">No. RM</span><div>${escapeHtml(p.pasienNoRm || '-')}</div></div>
+      <div class="col-6 col-md-2"><span class="text-muted">Umur</span><div>${klinikUmurText(p)}</div></div>
+      <div class="col-6 col-md-2"><span class="text-muted">Jenis Kelamin</span><div>${escapeHtml(p.pasienJenisKelamin || '-')}</div></div>
+      <div class="col-6 col-md-2"><span class="text-muted">No. HP</span><div>${escapeHtml(p.pasienNoHp || '-')}</div></div>
+      <div class="col-12 col-md-4"><span class="text-muted">Alamat</span><div>${escapeHtml(p.pasienAlamat || '-')}</div></div>
+      <div class="col-12 col-md-8"><span class="text-muted">Wali Pasien</span><div>${p.pasienWaliNama ? `${escapeHtml(p.pasienWaliNama)} (${escapeHtml(p.pasienWaliHubungan || '-')}) - ${escapeHtml(p.pasienWaliNoHp || '-')}` : '-'}</div></div>
+    </div>
+  `;
+  document.getElementById('klinikDetailRiwayat').innerHTML = (res.data.permintaan || []).map(q => `
+    <div class="card border-0 shadow-sm mb-2">
+      <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span class="fw-semibold">${escapeHtml(q.permintaanNoRegister || '-')} <small class="text-muted">· ${String(q.permintaanTgl || '').substring(0, 10)}</small></span>
+        <span class="d-flex align-items-center gap-2">
+          ${klinikStatusBadge[q.permintaanStatus] || ''}
+          <button class="btn btn-outline-primary btn-sm py-0" onclick="klinikPreview(${q.permintaanId})">Lihat Formulir</button>
+        </span>
+      </div>
+      <div class="card-body p-2">
+        <table class="table table-sm table-bordered small mb-0">
+          <thead class="table-light"><tr><th>Pemeriksaan</th><th>Satuan</th><th>Baku Mutu</th><th>Hasil</th><th>Tarif</th></tr></thead>
+          <tbody>${(q.details || []).map(d => `<tr><td>${escapeHtml(d.detailNamaPemeriksaan)}</td><td>${escapeHtml(d.detailSatuan || '-')}</td><td>${escapeHtml(d.detailBakuMutu || '-')}</td><td class="fw-bold">${escapeHtml(d.detailHasil || '-')}</td><td>${rp(d.detailHarga)}</td></tr>`).join('') || '<tr><td colspan="5" class="text-muted">Tidak ada pemeriksaan.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </div>
+  `).join('') || '<div class="alert alert-light border">Belum ada riwayat permohonan untuk pasien ini.</div>';
+  const btn = document.getElementById('klinikDetailPrintBtn');
+  if (btn) btn.dataset.pasienId = pasienId;
+  navigate('klinik-pasien-detail', [...document.querySelectorAll('#sidebarMenu .nav-link')].find(a => a.dataset.route === 'klinik'));
+}
+
+// Cetak label sampel (menggunakan pratinjau cetak yang sudah ada).
+function klinikPrintLabel(pasienId = 0) {
+  const id = pasienId || Number(document.getElementById('klinikDetailPrintBtn')?.dataset.pasienId || 0);
+  const data = state.klinikDetail;
+  if (!data || (id && Number(data.pasien?.pasienId) !== Number(id))) {
+    if (id) { klinikPasienDetail(id); return; }
+    alert('Buka detail pasien terlebih dahulu.');
+    return;
+  }
+  const p = data.pasien;
+  const latest = (data.permintaan || [])[0];
+  document.getElementById('printArea').innerHTML = `
+    <div class="p-3 text-center">
+      <div class="border rounded p-3 d-inline-block" style="min-width:320px">
+        <div class="fw-bold mb-1">LABEL SAMPEL KLINIK</div>
+        <hr class="my-2">
+        <div class="text-start small">
+          <div><strong>No. RM:</strong> ${escapeHtml(p.pasienNoRm || '-')}</div>
+          <div><strong>Nama:</strong> ${escapeHtml(p.pasienNama)}</div>
+          <div><strong>Umur/JK:</strong> ${klinikUmurText(p)} / ${escapeHtml(p.pasienJenisKelamin || '-')}</div>
+          <div><strong>No. Register:</strong> ${escapeHtml(latest?.permintaanNoRegister || '-')}</div>
+          <div><strong>Tanggal:</strong> ${latest ? String(latest.permintaanTgl || '').substring(0, 10) : '-'}</div>
+        </div>
+      </div>
+    </div>
+  `;
+  new bootstrap.Modal(document.getElementById('lhuModal')).show();
+}
 
 init();

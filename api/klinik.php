@@ -29,6 +29,41 @@ if ($method === 'GET' && $type === 'pasien') {
     jsonResponse(true, $stmt->fetchAll());
 }
 
+// Riwayat permohonan/pemeriksaan seorang pasien (rekam medis klinik).
+if ($method === 'GET' && $type === 'riwayat') {
+    if ($id <= 0) jsonResponse(false, null, 'Pasien tidak valid', 400);
+    $stmt = $pdo->prepare('SELECT * FROM "klinik_pasien" WHERE "pasienId" = ?');
+    $stmt->execute([$id]);
+    $pasien = $stmt->fetch();
+    if (!$pasien) jsonResponse(false, null, 'Pasien tidak ditemukan', 404);
+
+    $reqStmt = $pdo->prepare('
+        SELECT p."permintaanId", p."permintaanNoRegister", p."permintaanTgl", p."permintaanStatus",
+               p."permintaanPaymentStatus", p."permintaanDokterNama",
+               COUNT(d."detailId") AS "jumlahPemeriksaan",
+               COALESCE(SUM(d."detailHarga"), 0) AS "totalBiaya"
+        FROM "klinik_permintaan" p
+        LEFT JOIN "klinik_permintaan_detail" d ON d."detailPermintaanId" = p."permintaanId"
+        WHERE p."permintaanPasienId" = ?
+        GROUP BY p."permintaanId"
+        ORDER BY p."permintaanId" DESC
+    ');
+    $reqStmt->execute([$id]);
+    $permintaans = $reqStmt->fetchAll();
+
+    if ($permintaans) {
+        $ids = array_column($permintaans, 'permintaanId');
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $detStmt = $pdo->prepare("SELECT * FROM \"klinik_permintaan_detail\" WHERE \"detailPermintaanId\" IN ($placeholders) ORDER BY \"detailId\" ASC");
+        $detStmt->execute($ids);
+        $detByReq = [];
+        foreach ($detStmt->fetchAll() as $d) $detByReq[$d['detailPermintaanId']][] = $d;
+        foreach ($permintaans as &$req) $req['details'] = $detByReq[$req['permintaanId']] ?? [];
+    }
+
+    jsonResponse(true, ['pasien' => $pasien, 'permintaan' => $permintaans]);
+}
+
 // Master klinik (dokter, tindakan, lokasi) untuk form.
 if ($method === 'GET' && $type === 'master') {
     jsonResponse(true, [
