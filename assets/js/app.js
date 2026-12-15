@@ -26,6 +26,14 @@ async function init() {
   state.modules = me.data.modules;
   document.getElementById('userInfo').innerHTML = `<strong>${state.user.userName}</strong><br>${state.user.userLevelTitle || ''}`;
 
+  // Tempatkan modul Klinik tepat di bawah Dashboard pada sidebar.
+  const klinikIdx = state.modules.findIndex(m => m.modUrl === 'klinik');
+  if (klinikIdx > -1) {
+    const [klinikMod] = state.modules.splice(klinikIdx, 1);
+    const dashIdx = state.modules.findIndex(m => m.modUrl === 'dashboard');
+    state.modules.splice(dashIdx > -1 ? dashIdx + 1 : 0, 0, klinikMod);
+  }
+
   const menu = document.getElementById('sidebarMenu');
   menu.innerHTML = state.modules.map((m, i) => `
     <li class="nav-item">
@@ -94,6 +102,36 @@ async function loadDashboard() {
       <td>${o.permintaanPaymentStatus == 1 ? '<span class="badge bg-success">Lunas</span>' : '<span class="badge bg-danger">Belum</span>'}</td>
     </tr>
   `).join('');
+
+  // Ringkasan Klinik digabung ke Dashboard bila user punya akses modul Klinik.
+  const hasKlinik = (state.modules || []).some(m => m.modUrl === 'klinik');
+  const section = document.getElementById('dashKlinikSection');
+  if (section) section.classList.toggle('d-none', !hasKlinik);
+  if (hasKlinik) loadDashboardKlinik();
+}
+
+async function loadDashboardKlinik() {
+  const [st, list] = await Promise.all([api('api/klinik.php?type=stats'), api('api/klinik.php?type=permintaan')]);
+  if (st.success && st.data) {
+    const map = Object.fromEntries((st.data.byStatus || []).map(x => [x.permintaanStatus, x.total]));
+    document.getElementById('dashKlinikStatsCards').innerHTML = `
+      <div class="col-md-3"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Total Permohonan Klinik</small><h3 class="fw-bold text-primary mb-0">${st.data.totalPermintaan || 0}</h3></div></div>
+      <div class="col-md-3"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Total Pasien</small><h3 class="fw-bold text-info mb-0">${st.data.totalPasien || 0}</h3></div></div>
+      <div class="col-md-3"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Diproses</small><h3 class="fw-bold text-warning mb-0">${map[2] || 0}</h3></div></div>
+      <div class="col-md-3"><div class="card border-0 shadow-sm p-3"><small class="text-muted">Pendapatan Klinik (Lunas)</small><h4 class="fw-bold mb-0">${rp(st.data.totalPaidRevenue)}</h4></div></div>
+    `;
+  }
+  document.getElementById('dashKlinikBody').innerHTML = (list.data || []).slice(0, 5).map(o => `
+    <tr>
+      <td class="fw-semibold">${escapeHtml(o.permintaanNoRegister || '-')}</td>
+      <td>${String(o.permintaanTgl || '').substring(0, 10)}</td>
+      <td>${escapeHtml(o.pasienNama)}</td>
+      <td>${o.jumlahPemeriksaan} pemeriksaan</td>
+      <td>${rp(o.totalBiaya)}</td>
+      <td>${klinikStatusBadge[o.permintaanStatus] || '-'}</td>
+      <td>${o.permintaanPaymentStatus == 1 ? '<span class="badge bg-success">Lunas</span>' : '<span class="badge bg-danger">Belum</span>'}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="text-center text-muted py-3">Belum ada permohonan klinik.</td></tr>';
 }
 
 async function loadMaster() {

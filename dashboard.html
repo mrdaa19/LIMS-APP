@@ -71,6 +71,25 @@
           <tbody id="recentOrdersBody"></tbody>
         </table></div>
       </div>
+
+      <!-- Bagian Klinik pada Dashboard (muncul bila modul Klinik diakses) -->
+      <div id="dashKlinikSection" class="d-none">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 mb-2">
+          <h5 class="fw-bold mb-0">Ringkasan Klinik</h5>
+          <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-primary btn-sm" onclick="navigate('klinik-permintaan-baru')">+ Permohonan Klinik</button>
+            <button class="btn btn-outline-secondary btn-sm" onclick="navigate('klinik')">Kelola Klinik</button>
+          </div>
+        </div>
+        <div class="row g-3 mb-4" id="dashKlinikStatsCards"></div>
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white fw-semibold">Permohonan Uji Klinik Terbaru</div>
+          <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+            <thead class="table-light"><tr><th>No. Register</th><th>Tanggal</th><th>Pasien</th><th>Pemeriksaan</th><th>Total</th><th>Status</th><th>Bayar</th></tr></thead>
+            <tbody id="dashKlinikBody"></tbody>
+          </table></div>
+        </div>
+      </div>
     </section>
 
     <!-- VIEW: MASTER PARAMETER -->
@@ -379,7 +398,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="assets/js/app.js?v=klinik-20261216c"></script>
+<script src="assets/js/app.js?v=klinik-20261216d"></script>
 <script>
   (() => {
     const sidebar = document.getElementById('appSidebar');

@@ -341,21 +341,22 @@ try {
     if ($method === 'GET') {
         if ($type === 'permintaan') {
             $status = $_GET['status'] ?? '';
+            // Hindari GROUP BY lintas tabel (tidak kompatibel PostgreSQL);
+            // gunakan subquery agregat agar hasil konsisten di MySQL & PostgreSQL.
             $sql = '
                 SELECT p.*, pas."pasienNama", pas."pasienNoRm",
-                       COUNT(d."detailId") AS "jumlahPemeriksaan",
-                       COALESCE(SUM(d."detailHarga"), 0) AS "totalBiaya",
-                       SUM(CASE WHEN d."detailHasilStatus" = 1 THEN 1 ELSE 0 END) AS "finalPemeriksaan"
+                       (SELECT COUNT(*) FROM "klinik_permintaan_detail" d WHERE d."detailPermintaanId" = p."permintaanId") AS "jumlahPemeriksaan",
+                       COALESCE((SELECT SUM(d."detailHarga") FROM "klinik_permintaan_detail" d WHERE d."detailPermintaanId" = p."permintaanId"), 0) AS "totalBiaya",
+                       COALESCE((SELECT SUM(CASE WHEN d."detailHasilStatus" = 1 THEN 1 ELSE 0 END) FROM "klinik_permintaan_detail" d WHERE d."detailPermintaanId" = p."permintaanId"), 0) AS "finalPemeriksaan"
                 FROM "klinik_permintaan" p
                 JOIN "klinik_pasien" pas ON p."permintaanPasienId" = pas."pasienId"
-                LEFT JOIN "klinik_permintaan_detail" d ON d."detailPermintaanId" = p."permintaanId"
             ';
             $params = [];
             if ($status !== '') {
                 $sql .= ' WHERE p."permintaanStatus" = ?';
                 $params[] = (int)$status;
             }
-            $sql .= ' GROUP BY p."permintaanId" ORDER BY p."permintaanId" DESC';
+            $sql .= ' ORDER BY p."permintaanId" DESC';
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             jsonResponse(true, $stmt->fetchAll());
