@@ -42,14 +42,28 @@ try {
     $moduleUrl = 'klinik';
     $moduleTitle = 'Klinik';
     $moduleRegistered = false;
+    $grantedToCurrentUser = false;
     try {
         $check = $pdo->prepare('SELECT "modId" FROM "modul" WHERE "modUrl" = ? LIMIT 1');
         $check->execute([$moduleUrl]);
-        if (!$check->fetchColumn()) {
+        $modId = (int)$check->fetchColumn();
+        if (!$modId) {
             $ins = $pdo->prepare('INSERT INTO "modul" ("modTitle", "modUrl", "modStatus") VALUES (?, ?, 1)');
             $ins->execute([$moduleTitle, $moduleUrl]);
+            $modId = (int)$pdo->lastInsertId();
         }
-        $moduleRegistered = true;
+        $moduleRegistered = $modId > 0;
+
+        // Beri akses modul Klinik ke user yang menjalankan migrasi (bila belum ada).
+        $currentUserId = (int)($_SESSION['user']['userId'] ?? 0);
+        if ($modId > 0 && $currentUserId > 0) {
+            $hasAccess = $pdo->prepare('SELECT 1 FROM "user_modul" WHERE "usmoUserId" = ? AND "usmoModId" = ?');
+            $hasAccess->execute([$currentUserId, $modId]);
+            if (!$hasAccess->fetchColumn()) {
+                $pdo->prepare('INSERT INTO "user_modul" ("usmoUserId", "usmoModId") VALUES (?, ?)')->execute([$currentUserId, $modId]);
+            }
+            $grantedToCurrentUser = true;
+        }
     } catch (PDOException $e) {
         error_log('Klinik module registration skipped: ' . $e->getMessage());
     }
@@ -59,6 +73,7 @@ try {
         'tables' => $requiredTables,
         'module' => $moduleUrl,
         'moduleRegistered' => $moduleRegistered,
+        'grantedToCurrentUser' => $grantedToCurrentUser,
     ], 'Migrasi modul Klinik berhasil dijalankan');
 } catch (PDOException $e) {
     error_log('Klinik migration failed: ' . $e->getMessage());

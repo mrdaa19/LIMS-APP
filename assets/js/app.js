@@ -428,14 +428,46 @@ async function previewLhu(id) {
 }
 
 async function loadUsers() {
-  const res = await api('api/users.php');
+  const [res, meta] = await Promise.all([api('api/users.php'), api('api/users.php?type=meta')]);
+  if (!res.success) { alert(res.message); return; }
+  const metaRes = meta.success ? meta.data : { levels: [], modules: [] };
+  const levelOptions = (u) => metaRes.levels.map(l => `<option value="${l.userLevelId}" ${Number(l.userLevelId) === Number(u.userLevId) ? 'selected' : ''}>${l.userLevelTitle}</option>`).join('');
   document.getElementById('usersBody').innerHTML = (res.data || []).map(u => `
     <tr>
-      <td>${u.userName}</td><td>${u.userNip || '-'}<br><small class="text-muted">${u.userJabatan || ''}</small></td>
-      <td>${u.userUsername}</td><td>${u.userLevelTitle || '-'}</td><td>${u.modIds.length} Modul</td>
-      <td><button class="btn btn-outline-danger btn-sm" onclick="deleteUser(${u.userId})">Hapus</button></td>
+      <td><input class="form-control form-control-sm up-name" value="${escapeHtml(u.userName)}"></td>
+      <td><input class="form-control form-control-sm up-nip" value="${escapeHtml(u.userNip || '')}" placeholder="NIP">
+          <input class="form-control form-control-sm up-jabatan mt-1" value="${escapeHtml(u.userJabatan || '')}" placeholder="Jabatan"></td>
+      <td><input class="form-control form-control-sm up-username" value="${escapeHtml(u.userUsername)}">
+          <input type="password" class="form-control form-control-sm up-password mt-1" placeholder="Kosongkan bila tidak diubah"></td>
+      <td><select class="form-select form-select-sm up-level">${levelOptions(u)}</select></td>
+      <td>
+        <div class="border rounded p-2 small" style="max-height:110px;overflow:auto">
+          ${metaRes.modules.map(m => `<label class="d-block"><input type="checkbox" class="up-mod" value="${m.modId}" ${u.modIds.includes(Number(m.modId)) ? 'checked' : ''}> ${escapeHtml(m.modTitle)}</label>`).join('')}
+        </div>
+      </td>
+      <td class="text-nowrap">
+        <button class="btn btn-primary btn-sm" onclick="saveUserRow(${u.userId}, this)">Simpan</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="deleteUser(${u.userId})">Hapus</button>
+      </td>
     </tr>
   `).join('');
+}
+
+async function saveUserRow(id, btn) {
+  const row = btn.closest('tr');
+  const payload = {
+    userName: row.querySelector('.up-name').value,
+    userNip: row.querySelector('.up-nip').value,
+    userJabatan: row.querySelector('.up-jabatan').value,
+    userUsername: row.querySelector('.up-username').value,
+    userPassword: row.querySelector('.up-password').value,
+    userLevId: row.querySelector('.up-level').value,
+    userStatus: 1,
+    modIds: [...row.querySelectorAll('.up-mod:checked')].map(c => Number(c.value))
+  };
+  const res = await api(`api/users.php?id=${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  alert(res.message);
+  if (res.success) loadUsers();
 }
 
 async function openUserModal() {
