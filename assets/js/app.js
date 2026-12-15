@@ -577,7 +577,7 @@ function klinikPasienForm(id = 0) {
   document.getElementById('dynamicModalBody').innerHTML = `
     <div class="row g-2 mb-2">
       <div class="col-8"><label class="form-label small">Nama Pasien *</label><input name="pasienNama" class="form-control" value="${escapeHtml(pasien?.pasienNama || '')}" required></div>
-      <div class="col-4"><label class="form-label small">No. RM</label><input name="pasienNoRm" class="form-control" value="${escapeHtml(pasien?.pasienNoRm || '')}"></div>
+      <div class="col-4"><label class="form-label small">No. RM</label><input name="pasienNoRm" class="form-control" placeholder="Kosongkan = otomatis" value="${escapeHtml(pasien?.pasienNoRm || '')}"></div>
     </div>
     <div class="row g-2 mb-2">
       <div class="col-4"><label class="form-label small">Tgl. Lahir</label><input type="date" name="pasienTglLahir" class="form-control" value="${escapeHtml(pasien?.pasienTglLahir || '')}"></div>
@@ -606,6 +606,7 @@ function klinikPasienForm(id = 0) {
     const res = await api(url, { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
     if (res.success) {
       modal.hide();
+      if (!id && res.data?.pasienNoRm) alert('Pasien tersimpan dengan No. RM: ' + res.data.pasienNoRm);
       if (document.getElementById('view-klinik-pasien').classList.contains('d-none') === false) loadKlinikPasien();
       if (state.klinikMaster) loadKlinikMaster();
       klinikRefreshPasienSelect(res.data?.pasienId);

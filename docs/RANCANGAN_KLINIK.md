@@ -55,7 +55,7 @@ flowchart LR
 
 | Tabel | Fungsi | Kolom kunci |
 | --- | --- | --- |
-| `klinik_pasien` | Identitas pasien + wali | `pasienNoRm` (unik), `pasienNama`, umur T/B/H, `pasienWali*` |
+| `klinik_pasien` | Identitas pasien + wali | `pasienNoRm` (unik, auto `RM-YYYYMM-####` bila kosong), `pasienNama`, umur T/B/H, `pasienWali*` |
 | `klinik_dokter` | Master dokter pengirim | `dokterNama`, `dokterSpesialisasi`, `dokterNoHp` |
 | `klinik_tindakan` | Master tindakan medis khusus | `tindakanNama`, `tindakanKeterangan` |
 | `klinik_lokasi_sampel` | Master lokasi pengambilan | `lokasiNama`, `lokasiKeterangan` |

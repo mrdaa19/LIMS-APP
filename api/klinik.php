@@ -68,6 +68,7 @@ try {
         if ($method === 'POST') {
             $nama = trim((string)($input['pasienNama'] ?? ''));
             if ($nama === '') jsonResponse(false, null, 'Nama pasien wajib diisi', 400);
+            $manualNoRm = trim((string)($input['pasienNoRm'] ?? ''));
             $stmt = $pdo->prepare('
                 INSERT INTO "klinik_pasien"
                     ("pasienNoRm", "pasienNama", "pasienTglLahir", "pasienUmurTahun", "pasienUmurBulan", "pasienUmurHari",
@@ -75,7 +76,7 @@ try {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
             ');
             $stmt->execute([
-                trim((string)($input['pasienNoRm'] ?? '')) ?: null,
+                $manualNoRm ?: null,
                 $nama,
                 trim((string)($input['pasienTglLahir'] ?? '')) ?: null,
                 (int)($input['pasienUmurTahun'] ?? 0),
@@ -88,7 +89,14 @@ try {
                 trim((string)($input['pasienWaliHubungan'] ?? '')) ?: null,
                 trim((string)($input['pasienWaliNoHp'] ?? '')) ?: null,
             ]);
-            jsonResponse(true, ['pasienId' => (int)$pdo->lastInsertId()], 'Pasien berhasil ditambahkan', 201);
+            $pasienId = (int)$pdo->lastInsertId();
+            // Auto-generate No. RM bila petugas tidak mengisi manual: RM-YYYYMM-####
+            $noRm = $manualNoRm;
+            if ($noRm === '') {
+                $noRm = 'RM-' . date('Ym') . '-' . str_pad((string)$pasienId, 4, '0', STR_PAD_LEFT);
+                $pdo->prepare('UPDATE "klinik_pasien" SET "pasienNoRm" = ? WHERE "pasienId" = ?')->execute([$noRm, $pasienId]);
+            }
+            jsonResponse(true, ['pasienId' => $pasienId, 'pasienNoRm' => $noRm], 'Pasien berhasil ditambahkan', 201);
         }
         if ($method === 'PUT' && $id > 0) {
             $stmt = $pdo->prepare('
