@@ -1,5 +1,4 @@
-let state = { user: null, modules: [], tree: [], petugas: [], parameterCatalog: [], activeReqId: null };
-const statusBadge = {
+let state = { user: null, modules: [], tree: [], petugas: [], parameterCatalog: [], activeReqId: null };const statusBadge = {
   0: '<span class="badge bg-secondary">Draft</span>',
   1: '<span class="badge bg-primary">Diajukan</span>',
   2: '<span class="badge bg-warning text-dark">Diproses</span>',
@@ -130,8 +129,13 @@ async function loadDashboardKlinik() {
       <td>${rp(o.totalBiaya)}</td>
       <td>${klinikStatusBadge[o.permintaanStatus] || '-'}</td>
       <td>${o.permintaanPaymentStatus == 1 ? '<span class="badge bg-success">Lunas</span>' : '<span class="badge bg-danger">Belum</span>'}</td>
+      <td class="text-nowrap">
+        <button class="btn btn-outline-primary btn-sm" onclick="klinikPreview(${o.permintaanId})">Detail</button>
+        <button class="btn btn-outline-warning btn-sm" onclick="klinikPermintaanEdit(${o.permintaanId})">Edit</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="klinikPermintaanDelete(${o.permintaanId})">Hapus</button>
+      </td>
     </tr>
-  `).join('') || '<tr><td colspan="7" class="text-center text-muted py-3">Belum ada permohonan klinik.</td></tr>';
+  `).join('') || '<tr><td colspan="8" class="text-center text-muted py-3">Belum ada permohonan klinik.</td></tr>';
 }
 
 async function loadMaster() {
@@ -584,6 +588,8 @@ async function loadKlinik() {
       <td>${o.permintaanPaymentStatus == 1 ? '<span class="badge bg-success">Lunas</span>' : '<span class="badge bg-danger">Belum</span>'}</td>
       <td class="text-nowrap">
         <button class="btn btn-outline-primary btn-sm" onclick="klinikPreview(${o.permintaanId})">Detail</button>
+        <button class="btn btn-outline-warning btn-sm" onclick="klinikPermintaanEdit(${o.permintaanId})">Edit</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="klinikPermintaanDelete(${o.permintaanId})">Hapus</button>
       </td>
     </tr>
   `).join('') || '<tr><td colspan="8" class="text-center text-muted py-3">Belum ada permohonan klinik.</td></tr>';
@@ -715,7 +721,17 @@ async function klinikMasterDelete(entity, id) {
 }
 
 // ---- Permohonan Baru ----
+function klinikSetFormMode(isEdit) {
+  const title = document.getElementById('klinikFormTitle');
+  const btn = document.getElementById('klinikSubmitBtn');
+  if (title) title.textContent = isEdit ? 'Edit Permohonan Uji Klinik' : 'Tambah Permohonan Uji Klinik';
+  if (btn) btn.textContent = isEdit ? 'Simpan Perubahan' : 'Simpan Permohonan';
+}
+
 async function klinikInitForm() {
+  state.klinikEditId = null;
+  document.getElementById('klinikForm')?.reset();
+  klinikSetFormMode(false);
   const [res, cat] = await Promise.all([api('api/klinik.php?type=master'), api('api/master.php?type=parameter-katalog')]);
   if (!res.success) { alert(res.message); return; }
   state.klinikMaster = res.data;
@@ -757,7 +773,7 @@ function klinikRefreshPasienSelect(selectedId = 0) {
   if (document.getElementById('klinikPasienSelect')) klinikFillPasienSelect(selectedId);
 }
 
-function klinikAddItemRow() {
+function klinikAddItemRow(data = null) {
   const container = document.getElementById('klinikItemsContainer');
   const catalog = state.parameterCatalog || [];
   const options = catalog.map((p, i) => `<option value="${i}">${escapeHtml(p.paramNama)} (${rp(p.paramHarga)})</option>`).join('');
@@ -772,6 +788,13 @@ function klinikAddItemRow() {
     <div class="col-6 col-md-1"><label class="form-label small mb-0">Baku Mutu</label><input class="form-control form-control-sm ki-baku" placeholder="opsional"></div>
     <div class="col-6 col-md-1 text-end"><button type="button" class="btn btn-outline-danger btn-sm w-100" onclick="klinikRemoveItemRow(this)">×</button></div>
   `;
+  if (data) {
+    div.querySelector('.ki-nama').value = data.nama || '';
+    div.querySelector('.ki-satuan').value = data.satuan || '';
+    div.querySelector('.ki-harga').value = Number(data.harga) || 0;
+    div.querySelector('.ki-baku').value = data.baku || '';
+    if (data.paramId) div.dataset.paramId = data.paramId;
+  }
   div.querySelector('.ki-harga').addEventListener('input', klinikCalcTotal);
   container.appendChild(div);
 }
@@ -810,11 +833,13 @@ function klinikRemoveItemRow(btn) {
 }
 
 function klinikCalcTotal() {
+  const form = document.querySelector('[data-klinik-scope]');
+  if (!form) return;
   let total = 0;
-  document.querySelectorAll('.klinik-item-row').forEach(row => {
+  form.querySelectorAll('.klinik-item-row').forEach(row => {
     total += Number(row.querySelector('.ki-harga')?.value || 0);
   });
-  const el = document.getElementById('klinikTotalText');
+  const el = form.querySelector('[data-klinik-total]');
   if (el) el.textContent = rp(total);
 }
 
@@ -830,10 +855,79 @@ document.getElementById('klinikForm')?.addEventListener('submit', async (e) => {
   })).filter(it => it.detailNamaPemeriksaan.trim() !== '');
   if (!items.length) { alert('Tambahkan minimal satu pemeriksaan.'); return; }
   fd.items = items;
-  const res = await api('api/klinik.php?type=permintaan', { method: 'POST', body: JSON.stringify(fd) });
+  const editId = state.klinikEditId;
+  const url = editId ? `api/klinik.php?type=permintaan&action=edit&id=${editId}` : 'api/klinik.php?type=permintaan';
+  const res = await api(url, { method: editId ? 'PUT' : 'POST', body: JSON.stringify(fd) });
   alert(res.message);
-  if (res.success) { e.target.reset(); navigate('klinik'); }
+  if (res.success) { state.klinikEditId = null; e.target.reset(); navigate('klinik'); }
 });
+
+// Isi form permohonan untuk mode edit.
+async function klinikPermintaanEdit(id) {
+  const [res, master, cat] = await Promise.all([
+    api(`api/klinik.php?type=permintaan&id=${id}`),
+    api('api/klinik.php?type=master'),
+    api('api/master.php?type=parameter-katalog')
+  ]);
+  if (!res.success) { alert(res.message); return; }
+  const o = res.data;
+  state.klinikMaster = master.success ? master.data : state.klinikMaster;
+  state.parameterCatalog = cat.success ? (cat.data || []) : [];
+  state.klinikEditId = id;
+
+  // Tampilkan view form langsung (tanpa memicu klinikInitForm yang mereset isian).
+  document.querySelectorAll('.app-view').forEach(v => v.classList.add('d-none'));
+  document.getElementById('view-klinik-permintaan-baru')?.classList.remove('d-none');
+  sessionStorage.setItem('lims-active-route', 'klinik-permintaan-baru');
+  document.querySelectorAll('#sidebarMenu .nav-link').forEach(a => a.classList.remove('active'));
+  const klinikNav = [...document.querySelectorAll('#sidebarMenu .nav-link')].find(a => a.dataset.route === 'klinik');
+  if (klinikNav) klinikNav.classList.add('active');
+  klinikSetFormMode(true);
+
+  const form = document.getElementById('klinikForm');
+  form.reset();
+  await klinikFillPasienSelect(o.permintaanPasienId);
+  if (state.klinikMaster) {
+    klinikFillSelect('klinikDokterSelect', state.klinikMaster.dokter || [], 'dokter', '');
+    klinikFillSelect('klinikLokasiSelect', state.klinikMaster.lokasi || [], 'lokasi', '');
+    klinikFillSelect('klinikTindakanSelect', state.klinikMaster.tindakan || [], 'tindakan', '');
+    const petugasOpts = (state.klinikMaster.petugas || []).map(u => `<option value="${u.userId}">${escapeHtml(u.userName)}</option>`).join('');
+    document.getElementById('klinikPetugasRegistrasi').innerHTML = `<option value="">-</option>${petugasOpts}`;
+    document.getElementById('klinikPetugasPenerima').innerHTML = `<option value="">-</option>${petugasOpts}`;
+  }
+  form.permintaanNoHpPasien.value = o.permintaanNoHpPasien || '';
+  form.permintaanTglSampling.value = o.permintaanTglSampling ? String(o.permintaanTglSampling).substring(0, 10) : '';
+  form.permintaanDokterId.value = o.permintaanDokterId || '';
+  document.getElementById('klinikDokterSelect').value = o.permintaanDokterId || '';
+  form.permintaanDokterNama.value = o.permintaanDokterNama || '';
+  form.permintaanLokasiId.value = o.permintaanLokasiId || '';
+  document.getElementById('klinikLokasiSelect').value = o.permintaanLokasiId || '';
+  form.permintaanLokasiNama.value = o.permintaanLokasiNama || '';
+  document.getElementById('klinikTindakanSelect').value = o.permintaanTindakanId || '';
+  form.permintaanJenisSpesimen.value = o.permintaanJenisSpesimen || '';
+  form.permintaanVolumeSpesimen.value = o.permintaanVolumeSpesimen || '';
+  form.permintaanDiagnosa.value = o.permintaanDiagnosa || '';
+  form.permintaanPetugasRegistrasiId.value = o.permintaanPetugasRegistrasiId || '';
+  form.permintaanPetugasPenerimaId.value = o.permintaanPetugasPenerimaId || '';
+
+  const container = document.getElementById('klinikItemsContainer');
+  container.innerHTML = '';
+  (o.details || []).forEach(d => {
+    klinikAddItemRow({ nama: d.detailNamaPemeriksaan, satuan: d.detailSatuan, harga: d.detailHarga, baku: d.detailBakuMutu, paramId: d.detailParamId });
+  });
+  if (!(o.details || []).length) klinikAddItemRow();
+  klinikCalcTotal();
+}
+
+async function klinikPermintaanDelete(id) {
+  if (!confirm('Hapus permohonan klinik ini? Hanya permohonan berstatus Draft/Diajukan yang dapat dihapus.')) return;
+  const res = await api(`api/klinik.php?type=permintaan&id=${id}`, { method: 'DELETE' });
+  alert(res.message);
+  if (res.success) {
+    const onDash = !document.getElementById('view-dashboard').classList.contains('d-none');
+    if (onDash) loadDashboardKlinik(); else loadKlinik();
+  }
+}
 
 // ---- Hasil Pemeriksaan ----
 async function loadKlinikHasilQueue() {

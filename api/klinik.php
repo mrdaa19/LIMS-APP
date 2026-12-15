@@ -272,6 +272,79 @@ try {
 
         if ($method === 'PUT' && $id > 0) {
             $action = $_GET['action'] ?? '';
+            if ($action === 'edit') {
+                $pasienId = (int)($input['permintaanPasienId'] ?? 0);
+                if ($pasienId <= 0) jsonResponse(false, null, 'Pasien wajib dipilih', 400);
+                $exists = $pdo->prepare('SELECT 1 FROM "klinik_permintaan" WHERE "permintaanId" = ?');
+                $exists->execute([$id]);
+                if (!$exists->fetchColumn()) jsonResponse(false, null, 'Permohonan tidak ditemukan', 404);
+
+                $pdo->beginTransaction();
+                $stmt = $pdo->prepare('
+                    UPDATE "klinik_permintaan" SET
+                        "permintaanPasienId" = ?, "permintaanTglSampling" = ?, "permintaanDokterId" = ?, "permintaanDokterNama" = ?,
+                        "permintaanNoHpPasien" = ?, "permintaanLokasiId" = ?, "permintaanLokasiNama" = ?, "permintaanTindakanId" = ?,
+                        "permintaanJenisSpesimen" = ?, "permintaanVolumeSpesimen" = ?, "permintaanDiagnosa" = ?,
+                        "permintaanPetugasRegistrasiId" = ?, "permintaanPetugasPenerimaId" = ?
+                    WHERE "permintaanId" = ?
+                ');
+                $stmt->execute([
+                    $pasienId,
+                    trim((string)($input['permintaanTglSampling'] ?? '')) ?: null,
+                    (int)($input['permintaanDokterId'] ?? 0) ?: null,
+                    trim((string)($input['permintaanDokterNama'] ?? '')) ?: null,
+                    trim((string)($input['permintaanNoHpPasien'] ?? '')) ?: null,
+                    (int)($input['permintaanLokasiId'] ?? 0) ?: null,
+                    trim((string)($input['permintaanLokasiNama'] ?? '')) ?: null,
+                    (int)($input['permintaanTindakanId'] ?? 0) ?: null,
+                    trim((string)($input['permintaanJenisSpesimen'] ?? '')) ?: null,
+                    trim((string)($input['permintaanVolumeSpesimen'] ?? '')) ?: null,
+                    trim((string)($input['permintaanDiagnosa'] ?? '')) ?: null,
+                    (int)($input['permintaanPetugasRegistrasiId'] ?? 0) ?: null,
+                    (int)($input['permintaanPetugasPenerimaId'] ?? 0) ?: null,
+                    $id,
+                ]);
+
+                // Ganti daftar pemeriksaan bila dikirim (pertahankan hasil yang sudah final).
+                if (isset($input['items']) && is_array($input['items'])) {
+                    $finalStmt = $pdo->prepare('SELECT "detailId" FROM "klinik_permintaan_detail" WHERE "detailPermintaanId" = ? AND "detailHasilStatus" = 1');
+                    $finalStmt->execute([$id]);
+                    $keepIds = array_map('intval', $finalStmt->fetchAll(PDO::FETCH_COLUMN));
+
+                    $delSql = 'DELETE FROM "klinik_permintaan_detail" WHERE "detailPermintaanId" = ?';
+                    if ($keepIds) {
+                        $delSql .= ' AND "detailId" NOT IN (' . implode(',', array_fill(0, count($keepIds), '?')) . ')';
+                    }
+                    $del = $pdo->prepare($delSql);
+                    $del->execute(array_merge([$id], $keepIds));
+
+                    $insDetail = $pdo->prepare('
+                        INSERT INTO "klinik_permintaan_detail"
+                            ("detailPermintaanId", "detailParamId", "detailNamaPemeriksaan", "detailSatuan", "detailBakuMutu", "detailMetode", "detailHarga")
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ');
+                    $seen = [];
+                    foreach ($input['items'] as $item) {
+                        $namaPemeriksaan = trim((string)($item['detailNamaPemeriksaan'] ?? ''));
+                        if ($namaPemeriksaan === '') continue;
+                        $paramId = (int)($item['detailParamId'] ?? 0) ?: null;
+                        $key = ($paramId ?? 'x') . ':' . strtolower($namaPemeriksaan);
+                        if (isset($seen[$key])) continue;
+                        $seen[$key] = true;
+                        $insDetail->execute([
+                            $id,
+                            $paramId,
+                            $namaPemeriksaan,
+                            trim((string)($item['detailSatuan'] ?? '')) ?: null,
+                            trim((string)($item['detailBakuMutu'] ?? '')) ?: null,
+                            trim((string)($item['detailMetode'] ?? '')) ?: null,
+                            (float)($item['detailHarga'] ?? 0),
+                        ]);
+                    }
+                }
+                $pdo->commit();
+                jsonResponse(true, null, 'Permohonan klinik diperbarui');
+            }
             if ($action === 'status') {
                 $newStatus = (int)($input['permintaanStatus'] ?? 0);
                 $pdo->prepare('UPDATE "klinik_permintaan" SET "permintaanStatus" = ? WHERE "permintaanId" = ?')->execute([$newStatus, $id]);
