@@ -27,7 +27,7 @@ if ($migrationSql === false) {
 try {
     $pdo->exec($migrationSql);
 
-    $requiredTables = ['klinik_pasien', 'klinik_permintaan', 'klinik_permintaan_detail', 'klinik_dokter', 'klinik_tindakan', 'klinik_lokasi_sampel'];
+    $requiredTables = ['klinik_pasien', 'klinik_permintaan', 'klinik_permintaan_detail', 'klinik_dokter', 'klinik_tindakan', 'klinik_lokasi_sampel', 'klinik_sampel'];
     $missing = [];
     foreach ($requiredTables as $table) {
         $exists = $driver === 'pgsql'

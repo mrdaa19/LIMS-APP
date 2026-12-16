@@ -198,6 +198,9 @@
           <button class="btn btn-primary btn-sm" onclick="navigate('klinik-permintaan-baru')">+ Permohonan Baru</button>
           <button class="btn btn-outline-primary btn-sm" onclick="navigate('klinik-pasien')">Data Pasien</button>
           <button class="btn btn-outline-warning btn-sm" onclick="navigate('klinik-hasil')">Antrean Hasil</button>
+          <button class="btn btn-outline-success btn-sm" onclick="navigate('klinik-pembayaran')">Kasir Klinik</button>
+          <button class="btn btn-outline-info btn-sm" onclick="navigate('klinik-jadwal')">Jadwal Sampling</button>
+          <button class="btn btn-outline-dark btn-sm" onclick="navigate('klinik-sampel')">Manajemen Sampel</button>
           <button class="btn btn-outline-secondary btn-sm" onclick="navigate('klinik-master')">Master Klinik</button>
         </div>
       </div>
@@ -329,6 +332,7 @@
         </div>
         <div class="d-flex gap-2">
           <button class="btn btn-outline-primary btn-sm" id="klinikDetailPrintBtn" onclick="klinikPrintLabel()"><i class="ti ti-printer" aria-hidden="true"></i> Cetak Label Sampel</button>
+          <button class="btn btn-outline-secondary btn-sm" onclick="klinikSyncPelanggan()"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> Buat Permintaan Umum</button>
           <button class="btn btn-primary btn-sm" onclick="navigate('klinik-permintaan-baru')">+ Permohonan Baru</button>
         </div>
       </div>
@@ -347,6 +351,51 @@
       <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
         <thead class="table-light"><tr><th>No. Register</th><th>Pasien</th><th>Progres</th><th>Status</th><th>Aksi</th></tr></thead>
         <tbody id="klinikHasilQueueBody"></tbody>
+      </table></div></div>
+    </section>
+
+    <!-- VIEW: KLINIK - KASIR PEMBAYARAN -->
+    <section id="view-klinik-pembayaran" class="app-view d-none">
+      <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali</button>
+          <h4 class="fw-bold mb-0">Kasir Pembayaran Klinik</h4>
+        </div>
+        <button class="btn btn-outline-secondary btn-sm" onclick="loadKlinikPembayaran()"><i class="ti ti-refresh" aria-hidden="true"></i> Muat ulang</button>
+      </div>
+      <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>No. Register</th><th>Pasien</th><th>Total Biaya</th><th>Status Uji</th><th>Pembayaran</th><th>Aksi</th></tr></thead>
+        <tbody id="klinikBillingBody"></tbody>
+      </table></div></div>
+    </section>
+
+    <!-- VIEW: KLINIK - JADWAL SAMPLING -->
+    <section id="view-klinik-jadwal" class="app-view d-none">
+      <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali</button>
+          <h4 class="fw-bold mb-0">Jadwal Pengambilan Sampel</h4>
+        </div>
+        <button class="btn btn-outline-secondary btn-sm" onclick="loadKlinikJadwal()"><i class="ti ti-refresh" aria-hidden="true"></i> Muat ulang</button>
+      </div>
+      <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>No. Register</th><th>Pasien</th><th>Spesimen</th><th>Tgl. Sampling</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody id="klinikJadwalBody"></tbody>
+      </table></div></div>
+    </section>
+
+    <!-- VIEW: KLINIK - MANAJEMEN SAMPEL -->
+    <section id="view-klinik-sampel" class="app-view d-none">
+      <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <button class="btn btn-link btn-sm p-0 mb-1" onclick="navigate('klinik')"><i class="ti ti-arrow-left" aria-hidden="true"></i> Kembali</button>
+          <h4 class="fw-bold mb-0">Manajemen Sampel Klinik</h4>
+        </div>
+        <button class="btn btn-outline-secondary btn-sm" onclick="loadKlinikSampelList()"><i class="ti ti-refresh" aria-hidden="true"></i> Muat ulang</button>
+      </div>
+      <div class="card border-0 shadow-sm"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead class="table-light"><tr><th>No. Register</th><th>Pasien</th><th>Spesimen</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody id="klinikSampelListBody"></tbody>
       </table></div></div>
     </section>
 
@@ -383,6 +432,27 @@
     <div class="modal-body" id="dynamicModalBody"></div>
     <div class="modal-footer"><button type="submit" class="btn btn-primary">Simpan</button></div>
   </form></div>
+</div>
+
+<!-- MODAL: MANAJEMEN SAMPEL KLINIK -->
+<div class="modal fade" id="klinikSampelModal" tabindex="-1" aria-labelledby="klinikSampelModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="klinikSampelModalTitle">Sampel Permohonan</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+    <div class="modal-body">
+      <div class="row g-2 align-items-end mb-3 border rounded p-2 bg-light">
+        <div class="col-6 col-md-3"><label class="form-label small mb-0">Jenis</label><input id="ksJenis" class="form-control form-control-sm" placeholder="Darah, Urine, ..."></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-0">Wadah</label><input id="ksWadah" class="form-control form-control-sm" placeholder="Tabung EDTA"></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-0">Volume</label><input id="ksVolume" class="form-control form-control-sm" placeholder="5 mL"></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-0">Tgl. Ambil</label><input id="ksTgl" type="date" class="form-control form-control-sm"></div>
+        <div class="col-6 col-md-2"><label class="form-label small mb-0">Status</label><select id="ksStatus" class="form-select form-select-sm"><option value="0">Diterima</option><option value="1">Diproses</option><option value="2">Selesai</option><option value="3">Ditolak</option></select></div>
+        <div class="col-12 col-md-1 text-end"><button class="btn btn-primary btn-sm w-100" onclick="klinikSaveSampel()">Tambah</button></div>
+      </div>
+      <div class="table-responsive"><table class="table table-sm table-bordered align-middle mb-0">
+        <thead class="table-light"><tr><th>No. Sampel</th><th>Jenis</th><th>Wadah</th><th>Volume</th><th>Tgl. Ambil</th><th>Status</th><th>Aksi</th></tr></thead>
+        <tbody id="klinikSampelBody"></tbody>
+      </table></div>
+    </div>
+  </div></div>
 </div>
 
 <!-- MODAL: INPUT HASIL PEMERIKSAAN KLINIK -->

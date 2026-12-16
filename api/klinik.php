@@ -29,9 +29,26 @@ if ($method === 'GET' && $type === 'pasien') {
     jsonResponse(true, $stmt->fetchAll());
 }
 
+// Cari pelanggan dari modul Permintaan Uji umum (untuk tarik data ke pasien klinik).
+if ($method === 'GET' && $type === 'pelanggan') {
+    $search = trim((string)($_GET['q'] ?? ''));
+    $sql = 'SELECT DISTINCT "permintaanNamaPelanggan" AS "nama", "permintaanNoRm" AS "noRm", "permintaanNoHp" AS "noHp", "permintaanAlamat" AS "alamat"
+            FROM "permintaan"
+            WHERE "permintaanNamaPelanggan" IS NOT NULL AND "permintaanNamaPelanggan" <> \'\'';
+    $params = [];
+    if ($search !== '') {
+        $sql .= ' AND ("permintaanNamaPelanggan" LIKE ? OR "permintaanNoRm" LIKE ?)';
+        $params[] = "%$search%";
+        $params[] = "%$search%";
+    }
+    $sql .= ' ORDER BY "nama" ASC LIMIT 50';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    jsonResponse(true, $stmt->fetchAll());
+}
+
 // Riwayat permohonan/pemeriksaan seorang pasien (rekam medis klinik).
-if ($method === 'GET' && $type === 'riwayat') {
-    if ($id <= 0) jsonResponse(false, null, 'Pasien tidak valid', 400);
+if ($method === 'GET' && $type === 'riwayat') {    if ($id <= 0) jsonResponse(false, null, 'Pasien tidak valid', 400);
     $stmt = $pdo->prepare('SELECT * FROM "klinik_pasien" WHERE "pasienId" = ?');
     $stmt->execute([$id]);
     $pasien = $stmt->fetch();
@@ -62,6 +79,14 @@ if ($method === 'GET' && $type === 'riwayat') {
     }
 
     jsonResponse(true, ['pasien' => $pasien, 'permintaan' => $permintaans]);
+}
+
+// Sampel klinik per permohonan (manajemen sampel lanjutan).
+if ($method === 'GET' && $type === 'sampel') {
+    if ($id <= 0) jsonResponse(false, null, 'Permohonan tidak valid', 400);
+    $stmt = $pdo->prepare('SELECT * FROM "klinik_sampel" WHERE "sampelPermintaanId" = ? ORDER BY "sampelId" ASC');
+    $stmt->execute([$id]);
+    jsonResponse(true, $stmt->fetchAll());
 }
 
 // Master klinik (dokter, tindakan, lokasi) untuk form.
@@ -161,6 +186,52 @@ try {
         if ($method === 'DELETE' && $id > 0) {
             $pdo->prepare('UPDATE "klinik_pasien" SET "pasienStatus" = 0 WHERE "pasienId" = ?')->execute([$id]);
             jsonResponse(true, null, 'Pasien dinonaktifkan');
+        }
+    }
+
+    // ---------------- SAMPEL (manajemen sampel lanjutan) ----------------
+    if ($type === 'sampel') {
+        if ($method === 'POST') {
+            $permintaanId = (int)($input['sampelPermintaanId'] ?? 0);
+            if ($permintaanId <= 0) jsonResponse(false, null, 'Permohonan tidak valid', 400);
+            $ins = $pdo->prepare('
+                INSERT INTO "klinik_sampel"
+                    ("sampelPermintaanId", "sampelJenis", "sampelWadah", "sampelVolume", "sampelTglAmbil", "sampelStatus", "sampelCatatan")
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ');
+            $ins->execute([
+                $permintaanId,
+                trim((string)($input['sampelJenis'] ?? '')) ?: null,
+                trim((string)($input['sampelWadah'] ?? '')) ?: null,
+                trim((string)($input['sampelVolume'] ?? '')) ?: null,
+                trim((string)($input['sampelTglAmbil'] ?? '')) ?: null,
+                (int)($input['sampelStatus'] ?? 0),
+                trim((string)($input['sampelCatatan'] ?? '')) ?: null,
+            ]);
+            $sampelId = (int)$pdo->lastInsertId();
+            $nomor = 'SPK-' . date('Ym') . '-' . str_pad((string)$sampelId, 4, '0', STR_PAD_LEFT);
+            $pdo->prepare('UPDATE "klinik_sampel" SET "sampelNomor" = ? WHERE "sampelId" = ?')->execute([$nomor, $sampelId]);
+            jsonResponse(true, ['sampelId' => $sampelId, 'sampelNomor' => $nomor], 'Sampel ditambahkan', 201);
+        }
+        if ($method === 'PUT' && $id > 0) {
+            $pdo->prepare('
+                UPDATE "klinik_sampel" SET
+                    "sampelJenis" = ?, "sampelWadah" = ?, "sampelVolume" = ?, "sampelTglAmbil" = ?, "sampelStatus" = ?, "sampelCatatan" = ?
+                WHERE "sampelId" = ?
+            ')->execute([
+                trim((string)($input['sampelJenis'] ?? '')) ?: null,
+                trim((string)($input['sampelWadah'] ?? '')) ?: null,
+                trim((string)($input['sampelVolume'] ?? '')) ?: null,
+                trim((string)($input['sampelTglAmbil'] ?? '')) ?: null,
+                (int)($input['sampelStatus'] ?? 0),
+                trim((string)($input['sampelCatatan'] ?? '')) ?: null,
+                $id,
+            ]);
+            jsonResponse(true, null, 'Sampel diperbarui');
+        }
+        if ($method === 'DELETE' && $id > 0) {
+            $pdo->prepare('DELETE FROM "klinik_sampel" WHERE "sampelId" = ?')->execute([$id]);
+            jsonResponse(true, null, 'Sampel dihapus');
         }
     }
 
@@ -349,6 +420,12 @@ try {
                 $newStatus = (int)($input['permintaanStatus'] ?? 0);
                 $pdo->prepare('UPDATE "klinik_permintaan" SET "permintaanStatus" = ? WHERE "permintaanId" = ?')->execute([$newStatus, $id]);
                 jsonResponse(true, null, 'Status permohonan diperbarui');
+            }
+            if ($action === 'schedule') {
+                $tglSampling = trim((string)($input['permintaanTglSampling'] ?? ''));
+                $pdo->prepare('UPDATE "klinik_permintaan" SET "permintaanTglSampling" = ? WHERE "permintaanId" = ?')
+                    ->execute([$tglSampling !== '' ? $tglSampling : null, $id]);
+                jsonResponse(true, null, 'Jadwal sampling diperbarui');
             }
             if ($action === 'payment') {
                 $pdo->prepare('UPDATE "klinik_permintaan" SET "permintaanPaymentStatus" = ?, "permintaanPaymentMethod" = ? WHERE "permintaanId" = ?')

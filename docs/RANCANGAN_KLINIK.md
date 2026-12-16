@@ -26,11 +26,14 @@ pemeriksaan per pasien.
 - Pratinjau & cetak formulir permohonan (via modal `printArea`).
 - Cetak label sampel pasien (`klinikPrintLabel`).
 - LHU resmi khusus klinik (`klinikPreviewLhu`, aktif saat permohonan berstatus Selesai).
+- Kasir pembayaran klinik (`klinik-pembayaran`: daftar tagihan, pelunasan, tombol LHU).
+- Penjadwalan pengambilan sampel (`klinik-jadwal`: ubah tanggal sampling via aksi `schedule`).
+- Manajemen sampel lanjutan (`klinik-sampel`: tabel `klinik_sampel`, nomor `SPK-YYYYMM-####`, status pengambilan).
+- Serah-terima pasien ke Permintaan Uji umum (`klinikSyncPelanggan`: prefill nama/No. RM/HP/alamat).
+- Tarik data pelanggan umum ke pasien klinik (`klinikAmbilDariPelanggan` + `?type=pelanggan`, sumber tabel `permintaan`).
 
 **Belum dikerjakan (bertahap)**
-- Integrasi pembayaran/kasir klinik dengan modul pembayaran lama.
-- Sinkronisasi pasien klinik dengan data pelanggan modul umum.
-- Penjadwalan & manajemen sampel lanjutan.
+- Master pelanggan terpusat (saat ini pelanggan hanya tersimpan di header `permintaan`, sehingga sinkronisasi memakai agregasi `DISTINCT`).
 
 ## 3. Alur kerja
 

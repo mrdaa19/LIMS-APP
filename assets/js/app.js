@@ -88,6 +88,9 @@ function navigate(route, el = null) {
   if (route === 'klinik-permintaan-baru') klinikInitForm();
   if (route === 'klinik-master') loadKlinikMaster();
   if (route === 'klinik-hasil') loadKlinikHasilQueue();
+  if (route === 'klinik-pembayaran') loadKlinikPembayaran();
+  if (route === 'klinik-jadwal') loadKlinikJadwal();
+  if (route === 'klinik-sampel') loadKlinikSampelList();
 }
 
 async function loadDashboard() {
@@ -320,6 +323,21 @@ async function loadOrderForm() {
   const [tr, pt] = await Promise.all([api('api/master.php?type=tree'), api('api/users.php?type=petugas')]);
   state.tree = tr.data || [];
   state.petugas = pt.data || [];
+  // Isi otomatis dari pasien klinik yang dikirim lewat "Buat Permintaan Umum" (bila ada).
+  try {
+    const raw = sessionStorage.getItem('lims-prefill-pelanggan');
+    if (raw) {
+      sessionStorage.removeItem('lims-prefill-pelanggan');
+      const p = JSON.parse(raw);
+      const form = document.getElementById('orderForm');
+      if (form && p) {
+        if (p.permintaanNamaPelanggan) form.permintaanNamaPelanggan.value = p.permintaanNamaPelanggan;
+        if (p.permintaanNoRm) form.permintaanNoRm.value = p.permintaanNoRm;
+        if (p.permintaanNoHp) form.permintaanNoHp.value = p.permintaanNoHp;
+        if (p.permintaanAlamat) form.permintaanAlamat.value = p.permintaanAlamat;
+      }
+    }
+  } catch (e) { /* abaikan data prefill yang rusak */ }
   const box = document.getElementById('samplesContainer');
   box.innerHTML = '';
   addSampleBlock();
@@ -657,6 +675,9 @@ function klinikPasienForm(id = 0) {
   const tanggalMaksimum = `${hariIni.getFullYear()}-${String(hariIni.getMonth() + 1).padStart(2, '0')}-${String(hariIni.getDate()).padStart(2, '0')}`;
   document.getElementById('dynamicModalTitle').textContent = pasien ? 'Edit Pasien' : 'Tambah Pasien Klinik';
   document.getElementById('dynamicModalBody').innerHTML = `
+    ${pasien ? '' : `<div class="d-flex justify-content-end mb-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" onclick="klinikAmbilDariPelanggan()"><i class="ti ti-download" aria-hidden="true"></i> Ambil dari Pelanggan Umum</button>
+    </div>`}
     <div class="row g-2 mb-2">
       <div class="col-8"><label class="form-label small">Nama Pasien *</label><input name="pasienNama" class="form-control" value="${escapeHtml(pasien?.pasienNama || '')}" required></div>
       <div class="col-4"><label class="form-label small">No. RM</label><input name="pasienNoRm" class="form-control" placeholder="Kosongkan = otomatis" value="${escapeHtml(pasien?.pasienNoRm || '')}"></div>
@@ -715,6 +736,29 @@ async function klinikPasienDelete(id) {
   if (res.success) loadKlinikPasien(); else alert(res.message);
 }
 
+// Tarik data pelanggan dari modul Permintaan Uji umum ke form pasien klinik.
+async function klinikAmbilDariPelanggan() {
+  const q = prompt('Cari nama pelanggan atau No. RM dari Permintaan Uji umum:', '');
+  if (q === null) return;
+  const res = await api(`api/klinik.php?type=pelanggan&q=${encodeURIComponent(q.trim())}`);
+  if (!res.success) { alert(res.message); return; }
+  const list = res.data || [];
+  if (!list.length) { alert('Pelanggan tidak ditemukan.'); return; }
+  let pilih = list[0];
+  if (list.length > 1) {
+    const label = list.map((p, i) => `${i + 1}. ${p.nama} (RM: ${p.noRm || '-'})`).join('\n');
+    const jawab = prompt(`Pilih nomor pelanggan:\n${label}`, '1');
+    if (jawab === null) return;
+    pilih = list[Number(jawab) - 1];
+    if (!pilih) { alert('Pilihan tidak valid.'); return; }
+  }
+  const body = document.getElementById('dynamicModalBody');
+  if (!body) return;
+  body.querySelector('[name="pasienNama"]').value = pilih.nama || '';
+  body.querySelector('[name="pasienNoRm"]').value = pilih.noRm || '';
+  body.querySelector('[name="pasienNoHp"]').value = String(pilih.noHp || '').replace(/[^0-9]/g, '');
+  body.querySelector('[name="pasienAlamat"]').value = pilih.alamat || '';
+}
 // ---- Master ----
 async function loadKlinikMaster() {
   const res = await api('api/klinik.php?type=master');
@@ -984,9 +1028,144 @@ async function klinikPermintaanDelete(id) {
   }
 }
 
-// ---- Hasil Pemeriksaan ----
-async function loadKlinikHasilQueue() {
+// ---- Kasir Pembayaran Klinik ----
+async function loadKlinikPembayaran() {
   const res = await api('api/klinik.php?type=permintaan');
+  document.getElementById('klinikBillingBody').innerHTML = (res.data || []).map(o => `
+    <tr>
+      <td class="fw-semibold">${escapeHtml(o.permintaanNoRegister || '-')}</td>
+      <td>${escapeHtml(o.pasienNama)}<br><small class="text-muted">RM: ${escapeHtml(o.pasienNoRm || '-')}</small></td>
+      <td>${rp(o.totalBiaya)}</td>
+      <td>${klinikStatusBadge[o.permintaanStatus] || '-'}</td>
+      <td>${o.permintaanPaymentStatus == 1 ? `<span class="badge bg-success">Lunas (${escapeHtml(o.permintaanPaymentMethod || 'Tunai')})</span>` : '<span class="badge bg-danger">Belum Bayar</span>'}</td>
+      <td class="text-nowrap">
+        ${o.permintaanPaymentStatus == 0 ? `<button class="btn btn-outline-success btn-sm" onclick="klinikMarkPaid(${o.permintaanId})">Lunasi</button>` : ''}
+        <button class="btn btn-outline-success btn-sm" ${Number(o.permintaanStatus) === 3 ? '' : 'disabled'} onclick="klinikPreviewLhu(${o.permintaanId})">LHU</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="text-center text-muted py-3">Belum ada permohonan klinik.</td></tr>';
+}
+
+async function klinikMarkPaid(id) {
+  const method = prompt('Metode pembayaran (Tunai / Transfer / QRIS):', 'Tunai');
+  if (!method) return;
+  const res = await api(`api/klinik.php?type=permintaan&action=payment&id=${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ permintaanPaymentStatus: 1, permintaanPaymentMethod: method })
+  });
+  alert(res.message);
+  if (res.success) loadKlinikPembayaran();
+}
+
+// ---- Jadwal Pengambilan Sampel ----
+async function loadKlinikJadwal() {
+  const res = await api('api/klinik.php?type=permintaan');
+  document.getElementById('klinikJadwalBody').innerHTML = (res.data || []).map(o => `
+    <tr data-permintaan-id="${o.permintaanId}">
+      <td class="fw-semibold">${escapeHtml(o.permintaanNoRegister || '-')}<br><small class="text-muted">${escapeHtml(o.pasienNama)}</small></td>
+      <td>${escapeHtml(o.pasienNoRm || '-')}</td>
+      <td>${escapeHtml(o.permintaanJenisSpesimen || '-')}${o.permintaanVolumeSpesimen ? ` <small class="text-muted">(${escapeHtml(o.permintaanVolumeSpesimen)})</small>` : ''}</td>
+      <td><input type="date" class="form-control form-control-sm kj-tgl" value="${o.permintaanTglSampling ? String(o.permintaanTglSampling).substring(0, 10) : ''}"></td>
+      <td>${klinikStatusBadge[o.permintaanStatus] || '-'}</td>
+      <td class="text-nowrap"><button class="btn btn-outline-primary btn-sm" onclick="klinikSaveJadwal(this)">Simpan</button></td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="text-center text-muted py-3">Belum ada permohonan klinik.</td></tr>';
+}
+
+async function klinikSaveJadwal(btn) {
+  const row = btn.closest('tr');
+  const id = Number(row.dataset.permintaanId);
+  const tglSampling = row.querySelector('.kj-tgl')?.value || '';
+  const res = await api(`api/klinik.php?type=permintaan&action=schedule&id=${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ permintaanTglSampling: tglSampling })
+  });
+  alert(res.message);
+  if (res.success) loadKlinikJadwal();
+}
+
+// ---- Manajemen Sampel Klinik ----
+const klinikSampelStatus = {
+  0: '<span class="badge bg-secondary">Diterima</span>',
+  1: '<span class="badge bg-warning text-dark">Diproses</span>',
+  2: '<span class="badge bg-success">Selesai</span>',
+  3: '<span class="badge bg-danger">Ditolak</span>'
+};
+
+async function loadKlinikSampelList() {
+  const res = await api('api/klinik.php?type=permintaan');
+  document.getElementById('klinikSampelListBody').innerHTML = (res.data || []).map(o => `
+    <tr>
+      <td class="fw-semibold">${escapeHtml(o.permintaanNoRegister || '-')}<br><small class="text-muted">${escapeHtml(o.pasienNama)}</small></td>
+      <td>${escapeHtml(o.pasienNoRm || '-')}</td>
+      <td>${escapeHtml(o.permintaanJenisSpesimen || '-')}</td>
+      <td>${klinikStatusBadge[o.permintaanStatus] || '-'}</td>
+      <td class="text-nowrap"><button class="btn btn-outline-primary btn-sm" onclick="klinikKelolaSampel(${o.permintaanId}, '${escapeHtml(o.permintaanNoRegister || '')}')">Kelola Sampel</button></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" class="text-center text-muted py-3">Belum ada permohonan klinik.</td></tr>';
+}
+
+async function klinikKelolaSampel(permintaanId, nomor) {
+  state.activeKlinikSampelId = permintaanId;
+  document.getElementById('klinikSampelModalTitle').textContent = 'Sampel - ' + (nomor || '');
+  ['ksJenis', 'ksWadah', 'ksVolume', 'ksTgl'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('ksStatus').value = '0';
+  new bootstrap.Modal(document.getElementById('klinikSampelModal')).show();
+  loadKlinikSampel();
+}
+
+async function loadKlinikSampel() {
+  const res = await api(`api/klinik.php?type=sampel&id=${state.activeKlinikSampelId}`);
+  document.getElementById('klinikSampelBody').innerHTML = (res.data || []).map(s => `
+    <tr data-sampel-id="${s.sampelId}">
+      <td class="fw-semibold">${escapeHtml(s.sampelNomor || '-')}</td>
+      <td>${escapeHtml(s.sampelJenis || '-')}</td>
+      <td>${escapeHtml(s.sampelWadah || '-')}</td>
+      <td>${escapeHtml(s.sampelVolume || '-')}</td>
+      <td>${s.sampelTglAmbil ? String(s.sampelTglAmbil).substring(0, 10) : '-'}</td>
+      <td><select class="form-select form-select-sm ks-status">${[0, 1, 2, 3].map(v => `<option value="${v}" ${Number(s.sampelStatus) === v ? 'selected' : ''}>${['Diterima', 'Diproses', 'Selesai', 'Ditolak'][v]}</option>`).join('')}</select></td>
+      <td class="text-nowrap">
+        <button class="btn btn-outline-primary btn-sm" onclick="klinikUpdateSampel(this)">Simpan</button>
+        <button class="btn btn-outline-danger btn-sm" onclick="klinikDeleteSampel(${s.sampelId})">×</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="text-center text-muted py-3">Belum ada sampel.</td></tr>';
+}
+
+async function klinikSaveSampel() {
+  const payload = {
+    sampelPermintaanId: state.activeKlinikSampelId,
+    sampelJenis: document.getElementById('ksJenis').value,
+    sampelWadah: document.getElementById('ksWadah').value,
+    sampelVolume: document.getElementById('ksVolume').value,
+    sampelTglAmbil: document.getElementById('ksTgl').value,
+    sampelStatus: document.getElementById('ksStatus').value
+  };
+  const res = await api('api/klinik.php?type=sampel', { method: 'POST', body: JSON.stringify(payload) });
+  if (!res.success) { alert(res.message); return; }
+  ['ksJenis', 'ksWadah', 'ksVolume', 'ksTgl'].forEach(id => document.getElementById(id).value = '');
+  loadKlinikSampel();
+}
+
+async function klinikUpdateSampel(btn) {
+  const row = btn.closest('tr');
+  const id = Number(row.dataset.sampelId);
+  const status = row.querySelector('.ks-status')?.value ?? '0';
+  const res = await api(`api/klinik.php?type=sampel&id=${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({ sampelStatus: status })
+  });
+  if (!res.success) alert(res.message);
+}
+
+async function klinikDeleteSampel(id) {
+  if (!confirm('Hapus sampel ini?')) return;
+  const res = await api(`api/klinik.php?type=sampel&id=${id}`, { method: 'DELETE' });
+  if (res.success) loadKlinikSampel(); else alert(res.message);
+}
+
+// ---- Hasil Pemeriksaan ----
+async function loadKlinikHasilQueue() {  const res = await api('api/klinik.php?type=permintaan');
   document.getElementById('klinikHasilQueueBody').innerHTML = (res.data || []).map(r => `
     <tr>
       <td class="fw-semibold">${escapeHtml(r.permintaanNoRegister || '-')}</td>
@@ -1153,9 +1332,21 @@ async function klinikPasienDetail(pasienId) {
   navigate('klinik-pasien-detail', [...document.querySelectorAll('#sidebarMenu .nav-link')].find(a => a.dataset.route === 'klinik'));
 }
 
+// Serah-terima data pasien klinik ke form Permintaan Uji umum (cek duplikasi via No. RM).
+function klinikSyncPelanggan() {
+  const p = state.klinikDetail?.pasien;
+  if (!p) { alert('Buka detail pasien terlebih dahulu.'); return; }
+  sessionStorage.setItem('lims-prefill-pelanggan', JSON.stringify({
+    permintaanNamaPelanggan: p.pasienNama || '',
+    permintaanNoRm: p.pasienNoRm || '',
+    permintaanNoHp: String(p.pasienNoHp || '').replace(/[^0-9]/g, ''),
+    permintaanAlamat: p.pasienAlamat || ''
+  }));
+  navigate('permintaan-baru');
+}
+
 // Cetak label sampel (menggunakan pratinjau cetak yang sudah ada).
-function klinikPrintLabel(pasienId = 0) {
-  const id = pasienId || Number(document.getElementById('klinikDetailPrintBtn')?.dataset.pasienId || 0);
+function klinikPrintLabel(pasienId = 0) {  const id = pasienId || Number(document.getElementById('klinikDetailPrintBtn')?.dataset.pasienId || 0);
   const data = state.klinikDetail;
   if (!data || (id && Number(data.pasien?.pasienId) !== Number(id))) {
     if (id) { klinikPasienDetail(id); return; }

@@ -100,3 +100,20 @@ CREATE TABLE IF NOT EXISTS `klinik_permintaan_detail` (
   KEY `idx_klinik_detail_permintaan` (`detailPermintaanId`),
   CONSTRAINT `fk_klinik_detail_permintaan` FOREIGN KEY (`detailPermintaanId`) REFERENCES `klinik_permintaan` (`permintaanId`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `klinik_sampel` (
+  `sampelId` INT NOT NULL AUTO_INCREMENT,
+  `sampelPermintaanId` INT NOT NULL,
+  `sampelNomor` VARCHAR(50) NULL,
+  `sampelJenis` VARCHAR(150) NULL,
+  `sampelWadah` VARCHAR(150) NULL,
+  `sampelVolume` VARCHAR(100) NULL,
+  `sampelTglAmbil` DATE NULL,
+  `sampelStatus` SMALLINT NOT NULL DEFAULT 0,
+  `sampelCatatan` TEXT NULL,
+  `sampelCreatedAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`sampelId`),
+  UNIQUE KEY `uq_klinik_sampel_nomor` (`sampelNomor`),
+  KEY `idx_klinik_sampel_permintaan` (`sampelPermintaanId`),
+  CONSTRAINT `fk_klinik_sampel_permintaan` FOREIGN KEY (`sampelPermintaanId`) REFERENCES `klinik_permintaan` (`permintaanId`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
