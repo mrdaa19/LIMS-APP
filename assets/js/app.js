@@ -54,7 +54,7 @@ async function init() {
     if (m.modUrl === 'klinik') {
       return `<li class="nav-item">
         ${link('klinik', m.modTitle, i === 0 ? 'active' : '')}
-        <ul class="nav flex-column ms-3 border-start ps-2 small">
+        <ul id="klinikSubmenu" class="nav flex-column ms-3 border-start ps-2 small d-none">
           ${klinikSub.map(([route, title]) => `<li class="nav-item">${link(route, title, 'py-1')}</li>`).join('')}
         </ul>
       </li>`;
@@ -93,6 +93,9 @@ function navigate(route, el = null) {
     document.querySelectorAll('#sidebarMenu .nav-link').forEach(a => a.classList.remove('active'));
     activeLink.classList.add('active');
   }
+  // Tampilkan sub-menu Klinik hanya saat salah satu rute Klinik aktif.
+  const klinikSubmenu = document.getElementById('klinikSubmenu');
+  if (klinikSubmenu) klinikSubmenu.classList.toggle('d-none', !String(route).startsWith('klinik'));
   if (route === 'dashboard') loadDashboard();
   if (route === 'master-parameter') loadMaster();
   if (route === 'parameter-katalog') loadParameterCatalog();
