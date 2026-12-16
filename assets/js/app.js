@@ -809,9 +809,18 @@ async function klinikFillPasienSelect(selectedId = 0) {
   const el = document.getElementById('klinikPasienSelect');
   if (!el) return;
   state.klinikPasien = res.data || [];
+  el.onchange = klinikIsiNoHpPasien;
   el.innerHTML = '<option value="">- Pilih Pasien -</option>' + state.klinikPasien.map(p =>
     `<option value="${p.pasienId}" ${Number(selectedId) === Number(p.pasienId) ? 'selected' : ''}>${escapeHtml(p.pasienNama)} (RM: ${escapeHtml(p.pasienNoRm || '-')})</option>`
   ).join('');
+  if (selectedId) klinikIsiNoHpPasien();
+}
+
+function klinikIsiNoHpPasien() {
+  const pasienId = Number(document.getElementById('klinikPasienSelect')?.value);
+  const pasien = (state.klinikPasien || []).find(item => Number(item.pasienId) === pasienId);
+  const noHpInput = document.querySelector('#klinikForm [name="permintaanNoHpPasien"]');
+  if (noHpInput) noHpInput.value = String(pasien?.pasienNoHp || '').replace(/[^0-9]/g, '');
 }
 
 function klinikRefreshPasienSelect(selectedId = 0) {
