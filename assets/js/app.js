@@ -40,11 +40,27 @@ async function init() {
   }
 
   const menu = document.getElementById('sidebarMenu');
-  menu.innerHTML = state.modules.map((m, i) => `
-    <li class="nav-item">
-      <a href="#" class="nav-link text-dark ${i === 0 ? 'active' : ''}" data-route="${m.modUrl}" onclick="navigate('${m.modUrl}', this)">${m.modTitle}</a>
-    </li>
-  `).join('');
+  const klinikSub = [
+    ['klinik-permintaan-baru', 'Permohonan Baru'],
+    ['klinik-pasien', 'Data Pasien'],
+    ['klinik-hasil', 'Antrean Hasil'],
+    ['klinik-pembayaran', 'Kasir'],
+    ['klinik-jadwal', 'Jadwal Sampling'],
+    ['klinik-sampel', 'Manajemen Sampel'],
+    ['klinik-master', 'Master']
+  ];
+  menu.innerHTML = state.modules.map((m, i) => {
+    const link = (route, title, cls) => `<a href="#" class="nav-link text-dark ${cls || ''}" data-route="${route}" onclick="navigate('${route}', this)">${title}</a>`;
+    if (m.modUrl === 'klinik') {
+      return `<li class="nav-item">
+        ${link('klinik', m.modTitle, i === 0 ? 'active' : '')}
+        <ul class="nav flex-column ms-3 border-start ps-2 small">
+          ${klinikSub.map(([route, title]) => `<li class="nav-item">${link(route, title, 'py-1')}</li>`).join('')}
+        </ul>
+      </li>`;
+    }
+    return `<li class="nav-item">${link(m.modUrl, m.modTitle, i === 0 ? 'active' : '')}</li>`;
+  }).join('');
 
   if (state.modules.length) {
     let savedRoute = sessionStorage.getItem('lims-active-route');
@@ -70,7 +86,9 @@ function navigate(route, el = null) {
   if (target) sessionStorage.setItem('lims-active-route', route);
   const menuRoute = route === 'parameter-katalog' ? 'master-parameter'
     : (String(route).startsWith('klinik') ? 'klinik' : route);
-  const activeLink = el || [...document.querySelectorAll('#sidebarMenu .nav-link')].find(a => a.dataset.route === menuRoute);
+  const activeLink = el
+    || [...document.querySelectorAll('#sidebarMenu .nav-link')].find(a => a.dataset.route === route)
+    || [...document.querySelectorAll('#sidebarMenu .nav-link')].find(a => a.dataset.route === menuRoute);
   if (activeLink) {
     document.querySelectorAll('#sidebarMenu .nav-link').forEach(a => a.classList.remove('active'));
     activeLink.classList.add('active');
