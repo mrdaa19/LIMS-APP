@@ -618,9 +618,36 @@ async function loadKlinikPasien() {
   `).join('') || '<tr><td colspan="7" class="text-center text-muted py-3">Belum ada data pasien.</td></tr>';
 }
 
+function klinikHitungUmur(tanggalLahir, tanggalAcuan = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalLahir || '')) return null;
+  const [tahunLahir, bulanLahir, hariLahir] = tanggalLahir.split('-').map(Number);
+  const lahir = new Date(Date.UTC(tahunLahir, bulanLahir - 1, hariLahir));
+  if (lahir.getUTCFullYear() !== tahunLahir || lahir.getUTCMonth() !== bulanLahir - 1 || lahir.getUTCDate() !== hariLahir) return null;
+
+  const sekarang = new Date(Date.UTC(tanggalAcuan.getFullYear(), tanggalAcuan.getMonth(), tanggalAcuan.getDate()));
+  if (lahir > sekarang) return null;
+
+  let totalBulan = (sekarang.getUTCFullYear() - tahunLahir) * 12 + sekarang.getUTCMonth() - (bulanLahir - 1);
+  const bulanUmur = new Date(Date.UTC(tahunLahir, bulanLahir - 1 + totalBulan, 1));
+  const hariMaksimum = new Date(Date.UTC(bulanUmur.getUTCFullYear(), bulanUmur.getUTCMonth() + 1, 0)).getUTCDate();
+  bulanUmur.setUTCDate(Math.min(hariLahir, hariMaksimum));
+  if (bulanUmur > sekarang) totalBulan -= 1;
+
+  const tanggalPatokan = new Date(Date.UTC(tahunLahir, bulanLahir - 1 + totalBulan, 1));
+  const hariPatokanMaksimum = new Date(Date.UTC(tanggalPatokan.getUTCFullYear(), tanggalPatokan.getUTCMonth() + 1, 0)).getUTCDate();
+  tanggalPatokan.setUTCDate(Math.min(hariLahir, hariPatokanMaksimum));
+  return {
+    tahun: Math.floor(totalBulan / 12),
+    bulan: totalBulan % 12,
+    hari: Math.floor((sekarang - tanggalPatokan) / 86400000),
+  };
+}
+
 function klinikPasienForm(id = 0) {
   const pasien = id ? (state.klinikPasien || []).find(p => Number(p.pasienId) === Number(id)) : null;
   const modal = new bootstrap.Modal(document.getElementById('dynamicModal'));
+  const hariIni = new Date();
+  const tanggalMaksimum = `${hariIni.getFullYear()}-${String(hariIni.getMonth() + 1).padStart(2, '0')}-${String(hariIni.getDate()).padStart(2, '0')}`;
   document.getElementById('dynamicModalTitle').textContent = pasien ? 'Edit Pasien' : 'Tambah Pasien Klinik';
   document.getElementById('dynamicModalBody').innerHTML = `
     <div class="row g-2 mb-2">
@@ -628,7 +655,7 @@ function klinikPasienForm(id = 0) {
       <div class="col-4"><label class="form-label small">No. RM</label><input name="pasienNoRm" class="form-control" placeholder="Kosongkan = otomatis" value="${escapeHtml(pasien?.pasienNoRm || '')}"></div>
     </div>
     <div class="row g-2 mb-2">
-      <div class="col-4"><label class="form-label small">Tgl. Lahir</label><input type="date" name="pasienTglLahir" class="form-control" value="${escapeHtml(pasien?.pasienTglLahir || '')}"></div>
+      <div class="col-4"><label class="form-label small">Tgl. Lahir</label><input type="date" name="pasienTglLahir" max="${tanggalMaksimum}" class="form-control" value="${escapeHtml(pasien?.pasienTglLahir || '')}"></div>
       <div class="col-2"><label class="form-label small">Umur (Th)</label><input type="number" min="0" name="pasienUmurTahun" class="form-control" value="${Number(pasien?.pasienUmurTahun) || 0}"></div>
       <div class="col-2"><label class="form-label small">Bulan</label><input type="number" min="0" name="pasienUmurBulan" class="form-control" value="${Number(pasien?.pasienUmurBulan) || 0}"></div>
       <div class="col-2"><label class="form-label small">Hari</label><input type="number" min="0" name="pasienUmurHari" class="form-control" value="${Number(pasien?.pasienUmurHari) || 0}"></div>
@@ -647,6 +674,18 @@ function klinikPasienForm(id = 0) {
       </div>
     </div>
   `;
+  const tanggalLahirInput = document.querySelector('#dynamicModalBody [name="pasienTglLahir"]');
+  const umurTahunInput = document.querySelector('#dynamicModalBody [name="pasienUmurTahun"]');
+  const umurBulanInput = document.querySelector('#dynamicModalBody [name="pasienUmurBulan"]');
+  const umurHariInput = document.querySelector('#dynamicModalBody [name="pasienUmurHari"]');
+  const perbaruiUmur = () => {
+    const umur = klinikHitungUmur(tanggalLahirInput.value);
+    umurTahunInput.value = umur?.tahun ?? '';
+    umurBulanInput.value = umur?.bulan ?? '';
+    umurHariInput.value = umur?.hari ?? '';
+  };
+  tanggalLahirInput.addEventListener('input', perbaruiUmur);
+  if (tanggalLahirInput.value) perbaruiUmur();
   document.getElementById('dynamicForm').onsubmit = async (e) => {
     e.preventDefault();
     const payload = Object.fromEntries(new FormData(e.target));
