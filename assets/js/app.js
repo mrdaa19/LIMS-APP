@@ -594,6 +594,7 @@ async function loadKlinik() {
       <td>${o.permintaanPaymentStatus == 1 ? '<span class="badge bg-success">Lunas</span>' : '<span class="badge bg-danger">Belum</span>'}</td>
       <td class="text-nowrap">
         <button class="btn btn-outline-primary btn-sm" onclick="klinikPreview(${o.permintaanId})">Detail</button>
+        <button class="btn btn-outline-success btn-sm" ${Number(o.permintaanStatus) === 3 ? '' : 'disabled'} onclick="klinikPreviewLhu(${o.permintaanId})">LHU</button>
         <button class="btn btn-outline-warning btn-sm" onclick="klinikPermintaanEdit(${o.permintaanId})">Edit</button>
         <button class="btn btn-outline-danger btn-sm" onclick="klinikPermintaanDelete(${o.permintaanId})">Hapus</button>
       </td>
@@ -1062,6 +1063,51 @@ async function klinikPreview(id) {
   new bootstrap.Modal(document.getElementById('lhuModal')).show();
 }
 
+// Cetak Laporan Hasil Uji (LHU) resmi khusus klinik (setelah hasil difinalisasi).
+async function klinikPreviewLhu(id) {
+  const res = await api(`api/klinik.php?type=permintaan&id=${id}`);
+  if (!res.success) { alert(res.message); return; }
+  const o = res.data;
+  document.getElementById('printArea').innerHTML = `
+    <div class="p-3">
+      <div class="text-center border-bottom pb-2 mb-3">
+        <h4 class="fw-bold mb-0">LAPORAN HASIL UJI KLINIK</h4>
+        <small>Nomor LHU: ${escapeHtml(o.permintaanNoRegister || '-')}</small>
+      </div>
+      <table class="table table-borderless table-sm small mb-3">
+        <tr><td width="160">Nama Pasien</td><td>: <strong>${escapeHtml(o.pasienNama)}</strong></td><td width="160">No. RM</td><td>: ${escapeHtml(o.pasienNoRm || '-')}</td></tr>
+        <tr><td>Umur</td><td>: ${klinikUmurText(o)}</td><td>Jenis Kelamin</td><td>: ${escapeHtml(o.pasienJenisKelamin || '-')}</td></tr>
+        <tr><td>Wali Pasien</td><td>: ${escapeHtml(o.pasienWaliNama || '-')} ${o.pasienWaliHubungan ? `(${escapeHtml(o.pasienWaliHubungan)})` : ''}</td><td>Tanggal Permohonan</td><td>: ${String(o.permintaanTgl || '').substring(0, 10)}</td></tr>
+        <tr><td>Dokter Pengirim</td><td>: ${escapeHtml(o.permintaanDokterNama || '-')}</td><td>Lokasi Sampel</td><td>: ${escapeHtml(o.permintaanLokasiNama || '-')}</td></tr>
+        <tr><td>Jenis Spesimen</td><td>: ${escapeHtml(o.permintaanJenisSpesimen || '-')}</td><td>Volume</td><td>: ${escapeHtml(o.permintaanVolumeSpesimen || '-')}</td></tr>
+        <tr><td>Diagnosa</td><td colspan="3">: ${escapeHtml(o.permintaanDiagnosa || '-')}</td></tr>
+      </table>
+      <table class="table table-bordered table-sm small">
+        <thead class="table-light"><tr><th>No</th><th>Pemeriksaan</th><th>Metode</th><th>Hasil</th><th>Satuan</th><th>Baku Mutu</th></tr></thead>
+        <tbody>${(o.details || []).map((d, i) => `<tr>
+          <td>${i + 1}</td>
+          <td>${escapeHtml(d.detailNamaPemeriksaan)}</td>
+          <td>${escapeHtml(d.detailMetodeHasil || d.detailMetode || '-')}</td>
+          <td class="fw-bold">${escapeHtml(d.detailHasil || '-')}</td>
+          <td>${escapeHtml(d.detailSatuan || '-')}</td>
+          <td>${escapeHtml(d.detailBakuMutu || '-')}</td>
+        </tr>`).join('') || '<tr><td colspan="6" class="text-muted">Tidak ada pemeriksaan.</td></tr>'}</tbody>
+      </table>
+      <div class="d-flex justify-content-between mt-4 small">
+        <div>
+          <p class="mb-5">Petugas Registrasi,</p>
+          <strong>${escapeHtml(o.namaPetugasRegistrasi || '-')}</strong>
+        </div>
+        <div class="text-end">
+          <p class="mb-5">Penanggung Jawab Teknis,</p>
+          <strong>${escapeHtml(o.namaPetugasPenerima || 'Kepala Laboratorium')}</strong>
+        </div>
+      </div>
+    </div>
+  `;
+  new bootstrap.Modal(document.getElementById('lhuModal')).show();
+}
+
 document.getElementById('klinikPasienSearch')?.addEventListener('input', () => {
   clearTimeout(state.klinikSearchTimer);
   state.klinikSearchTimer = setTimeout(loadKlinikPasien, 350);
@@ -1091,6 +1137,7 @@ async function klinikPasienDetail(pasienId) {
         <span class="d-flex align-items-center gap-2">
           ${klinikStatusBadge[q.permintaanStatus] || ''}
           <button class="btn btn-outline-primary btn-sm py-0" onclick="klinikPreview(${q.permintaanId})">Lihat Formulir</button>
+          ${Number(q.permintaanStatus) === 3 ? `<button class="btn btn-outline-success btn-sm py-0" onclick="klinikPreviewLhu(${q.permintaanId})">LHU</button>` : ''}
         </span>
       </div>
       <div class="card-body p-2">

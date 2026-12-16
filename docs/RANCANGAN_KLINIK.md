@@ -24,9 +24,10 @@ pemeriksaan per pasien.
 - Pencatatan hasil pemeriksaan (draft & finalisasi).
 - Ringkasan/statistik klinik di dashboard.
 - Pratinjau & cetak formulir permohonan (via modal `printArea`).
+- Cetak label sampel pasien (`klinikPrintLabel`).
+- LHU resmi khusus klinik (`klinikPreviewLhu`, aktif saat permohonan berstatus Selesai).
 
 **Belum dikerjakan (bertahap)**
-- Template cetak label sampel & LHU resmi khusus klinik.
 - Integrasi pembayaran/kasir klinik dengan modul pembayaran lama.
 - Sinkronisasi pasien klinik dengan data pelanggan modul umum.
 - Penjadwalan & manajemen sampel lanjutan.
