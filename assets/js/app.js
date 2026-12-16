@@ -12,7 +12,7 @@ const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => 
 document.addEventListener('input', (event) => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement) || !/nohp/i.test(input.name)) return;
-  input.value = input.value.replace(/[^0-9+()\-\s]/g, '');
+  input.value = input.value.replace(/[^0-9]/g, '');
 });
 
 async function api(url, opts = {}) {
@@ -669,14 +669,14 @@ function klinikPasienForm(id = 0) {
     </div>
     <div class="row g-2 mb-2">
       <div class="col-8"><label class="form-label small">Alamat</label><input name="pasienAlamat" class="form-control" value="${escapeHtml(pasien?.pasienAlamat || '')}"></div>
-      <div class="col-4"><label class="form-label small">No. HP</label><input type="tel" inputmode="tel" autocomplete="tel" name="pasienNoHp" class="form-control" value="${escapeHtml(pasien?.pasienNoHp || '')}"></div>
+      <div class="col-4"><label class="form-label small">No. HP</label><input type="tel" inputmode="numeric" pattern="[0-9]*" title="Masukkan angka saja" autocomplete="tel" name="pasienNoHp" class="form-control" value="${escapeHtml(pasien?.pasienNoHp || '')}"></div>
     </div>
     <div class="border rounded p-2 mb-1 bg-light">
       <div class="small fw-semibold mb-1">Wali Pasien <span class="text-muted">(untuk anak / lanjut usia)</span></div>
       <div class="row g-2">
         <div class="col-5"><input name="pasienWaliNama" class="form-control form-control-sm" placeholder="Nama wali" value="${escapeHtml(pasien?.pasienWaliNama || '')}"></div>
         <div class="col-3"><input name="pasienWaliHubungan" class="form-control form-control-sm" placeholder="Hubungan" value="${escapeHtml(pasien?.pasienWaliHubungan || '')}"></div>
-        <div class="col-4"><input type="tel" inputmode="tel" autocomplete="tel" name="pasienWaliNoHp" class="form-control form-control-sm" placeholder="No. HP wali" value="${escapeHtml(pasien?.pasienWaliNoHp || '')}"></div>
+        <div class="col-4"><input type="tel" inputmode="numeric" pattern="[0-9]*" title="Masukkan angka saja" autocomplete="tel" name="pasienWaliNoHp" class="form-control form-control-sm" placeholder="No. HP wali" value="${escapeHtml(pasien?.pasienWaliNoHp || '')}"></div>
       </div>
     </div>
   `;
@@ -747,7 +747,7 @@ function klinikMasterForm(entity, id = 0) {
   document.getElementById('dynamicModalTitle').textContent = (item ? 'Edit ' : 'Tambah ') + cfg.title;
   document.getElementById('dynamicModalBody').innerHTML = cfg.fields.map(([name, label]) => `
     <div class="mb-2"><label class="form-label small">${label}</label>
-    <input ${/nohp/i.test(name) ? 'type="tel" inputmode="tel" autocomplete="tel"' : 'type="text"'} name="${name}" class="form-control" value="${escapeHtml(item?.[name] || '')}" ${name === cfg.name ? 'required' : ''}></div>
+    <input ${/nohp/i.test(name) ? 'type="tel" inputmode="numeric" pattern="[0-9]*" title="Masukkan angka saja" autocomplete="tel"' : 'type="text"'} name="${name}" class="form-control" value="${escapeHtml(item?.[name] || '')}" ${name === cfg.name ? 'required' : ''}></div>
   `).join('');
   document.getElementById('dynamicForm').onsubmit = async (e) => {
     e.preventDefault();

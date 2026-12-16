@@ -143,7 +143,7 @@
         <div class="row g-3 mb-3">
           <div class="col-12 col-md-4"><label class="form-label small fw-semibold" for="customerName">Nama Pelanggan / Instansi *</label><input id="customerName" type="text" name="permintaanNamaPelanggan" class="form-control" required></div>
           <div class="col-12 col-md-3"><label class="form-label small fw-semibold">No. RM / ID Pelanggan</label><input type="text" name="permintaanNoRm" class="form-control"></div>
-          <div class="col-12 col-md-3"><label class="form-label small fw-semibold">No. HP / WhatsApp</label><input type="tel" inputmode="tel" autocomplete="tel" name="permintaanNoHp" class="form-control"></div>
+          <div class="col-12 col-md-3"><label class="form-label small fw-semibold">No. HP / WhatsApp</label><input type="tel" inputmode="numeric" pattern="[0-9]*" title="Masukkan angka saja" autocomplete="tel" name="permintaanNoHp" class="form-control"></div>
           <div class="col-12 col-md-2"><label class="form-label small fw-semibold">Status Bayar</label><select name="permintaanPaymentStatus" class="form-select"><option value="0">Belum Bayar</option><option value="1">Lunas</option></select></div>
           <div class="col-12 col-md-8"><label class="form-label small fw-semibold">Alamat</label><input type="text" name="permintaanAlamat" class="form-control"></div>
           <div class="col-12 col-md-4"><label class="form-label small fw-semibold">Acuan Baku Mutu Umum</label><input type="text" name="permintaanBakuMutu" class="form-control" placeholder="Contoh: Peraturan baku mutu"></div>
@@ -247,7 +247,7 @@
               <button type="button" class="btn btn-outline-primary" onclick="klinikPasienForm()">+ Baru</button>
             </div>
           </div>
-          <div class="col-6 col-md-3"><label class="form-label small fw-semibold">No. HP Pasien</label><input type="tel" inputmode="tel" autocomplete="tel" name="permintaanNoHpPasien" class="form-control"></div>
+          <div class="col-6 col-md-3"><label class="form-label small fw-semibold">No. HP Pasien</label><input type="tel" inputmode="numeric" pattern="[0-9]*" title="Masukkan angka saja" autocomplete="tel" name="permintaanNoHpPasien" class="form-control"></div>
           <div class="col-6 col-md-3"><label class="form-label small fw-semibold">Tgl. Sampling</label><input type="date" name="permintaanTglSampling" class="form-control"></div>
         </div>
         <div class="row g-3 mb-3">
